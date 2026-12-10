@@ -294,7 +294,7 @@
                     <div>
                         <h4 style="color:var(--text-main); margin-bottom:2px;">E-Posta İletişim</h4>
                         <p style="color:var(--text-light); font-size:0.9rem;">Tüm konular için 7/24 yazabilirsiniz:
-                            <strong style="color:var(--primary); user-select:all;">berkaymanci@icloud.com</strong>
+                            <strong id="fb-contact-mail" style="color:var(--primary); user-select:all;"></strong>
                         </p>
                     </div>
                 </div>
@@ -328,6 +328,15 @@
             document.getElementById('fb-email').value = '';
             document.getElementById('fb-message').value = '';
         }
+    </script>
+    <script>
+        // E-posta adresi, kazıyıcı botlara karşı parçalardan birleştirilir.
+        (function () {
+            var el = document.getElementById('fb-contact-mail');
+            if (el) {
+                el.textContent = 'berkaymanci' + '@' + 'icloud' + '.com';
+            }
+        })();
     </script>
 </body>
 
