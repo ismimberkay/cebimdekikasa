@@ -1,8 +1,12 @@
-
+/* ========================================
+   AUTO-SYNC SYSTEM (File System Access API + IndexedDB)
+   Zero-click cloud sync via Google Drive
+======================================== */
 
 let fileHandle;
-let lastSyncDate = null;
+let lastSyncDate = null; // Dosyadaki son kayıt tarihi
 
+// IndexedDB Helper (Dosya iznini tarayıcıda saklamak için)
 const DB_NAME = 'CebimdekiKasaDB';
 const STORE_NAME = 'FileHandleStore';
 
@@ -50,7 +54,9 @@ async function verifyPermission(handle, withWrite = false) {
     return false;
 }
 
+// --- OTOMATİK YÜKLEME VE KAYDETME ---
 
+// --- GÜNCELLENMİŞ initAutoSync (SecurityError Düzeltildi) ---
 
 async function initAutoSync() {
     const statusEl = document.getElementById('sync-status');
@@ -60,6 +66,7 @@ async function initAutoSync() {
         fileHandle = await getStoredHandle();
 
         if (fileHandle) {
+            // 1. Dosya sistemi izni varsa (Otomatik Mod)
             const options = { mode: 'readwrite' };
             const permission = await fileHandle.queryPermission(options);
 
@@ -92,11 +99,14 @@ async function initAutoSync() {
                 };
             }
         } else {
+            // 2. Dosya sistemi YOKSA (Manuel Mod / Yedek Yükle Modu)
             // LocalStorage'dan son tarihi çek
             const lastSync = localStorage.getItem('exp_last_sync');
             if (lastSync) {
                 lastSyncDate = new Date(lastSync);
             }
+
+            // Renk ve durum hesaplamasını 'updateSyncStatus'a bırak
             updateSyncStatus();
         }
     } catch (err) {
@@ -136,20 +146,28 @@ async function loadFromFile() {
             return;
         }
 
+        // Yedek verisini doğrula (bozuk/değiştirilmiş JSON uygulamayı kilitlemesin)
+        if (!data || typeof data !== 'object' || Array.isArray(data)) {
+            statusEl.innerHTML = '<i class="fa-solid fa-exclamation-triangle"></i> Geçersiz yedek';
+            statusEl.classList.add('error');
+            return;
+        }
+        const safe = sanitizeBackupData(data);
+
         // State'i güncelle (eski format desteği dahil)
-        if (data.expenses) state.expenses = data.expenses;
-        if (data.cards) state.cards = data.cards;
-        if (data.assets) state.assets = data.assets;
-        if (data.methods) state.methods = data.methods;
-        if (data.categories) state.categories = data.categories;
-        if (data.merchants) state.merchants = data.merchants;
-        if (data.recurringPlans) state.recurringPlans = data.recurringPlans;
-        if (data.recurringIncome) state.recurringIncome = data.recurringIncome;
-        if (data.balanceLogs) state.balanceLogs = data.balanceLogs;
-        if (data.isDark !== undefined) state.isDark = data.isDark;
-        if (data.isPrivacyMode !== undefined) state.isPrivacyMode = data.isPrivacyMode;
+        if (safe.expenses) state.expenses = safe.expenses;
+        if (safe.cards) state.cards = safe.cards;
+        if (safe.assets) state.assets = safe.assets;
+        if (safe.methods) state.methods = safe.methods;
+        if (safe.categories) state.categories = safe.categories;
+        if (safe.merchants) state.merchants = safe.merchants;
+        if (safe.recurringPlans) state.recurringPlans = safe.recurringPlans;
+        if (safe.recurringIncome) state.recurringIncome = safe.recurringIncome;
+        if (safe.balanceLogs) state.balanceLogs = safe.balanceLogs;
+        if (typeof data.isDark === 'boolean') state.isDark = data.isDark;
+        if (typeof data.isPrivacyMode === 'boolean') state.isPrivacyMode = data.isPrivacyMode;
 
-
+        // Son kayıt tarihini sakla (lastSync yoksa dosya adından veya tarihi kullan)
         if (data.lastSync) {
             lastSyncDate = new Date(data.lastSync);
             console.log('lastSync JSON\'dan alındı:', data.lastSync);
@@ -173,7 +191,7 @@ async function loadFromFile() {
         }
         console.log('Son yedek tarihi:', lastSyncDate.toLocaleDateString('tr-TR'));
 
-
+        // LocalStorage'ı da güncelle
         localStorage.setItem('exp_logs', JSON.stringify(state.expenses));
         localStorage.setItem('exp_cards', JSON.stringify(state.cards));
         localStorage.setItem('exp_assets', JSON.stringify(state.assets));
@@ -184,11 +202,13 @@ async function loadFromFile() {
         localStorage.setItem('exp_recurring_income', JSON.stringify(state.recurringIncome));
         localStorage.setItem('exp_balance_logs', JSON.stringify(state.balanceLogs));
 
-        if (data.isDark !== undefined) {
-            localStorage.setItem('dark_mode', data.isDark);
+        // Tema uygula (yalnızca gerçek boolean kabul edilir)
+        if (typeof data.isDark === 'boolean') {
+            localStorage.setItem('dark_mode', String(data.isDark));
             applyTheme();
         }
 
+        // Ekranı yenile (Sadece aktif sayfada)
         const page = document.body.dataset.page || 'dashboard';
 
         if (page === 'dashboard' && typeof updateDashboard === 'function') updateDashboard();
@@ -244,6 +264,7 @@ async function saveToFile() {
     }
 }
 
+// Senkronizasyon dosyasını değiştir (Ayarlar'dan seçilebilir)
 window.changeSyncFile = async function () {
     try {
         [fileHandle] = await window.showOpenFilePicker({
@@ -273,6 +294,7 @@ function updateSyncStatus(justSaved = false) {
     statusEl.style.color = '';
     statusEl.classList.remove('error', 'synced', 'needs-attention');
 
+    // Eğer yeni kaydettiyse tarihi güncelle
     if (justSaved) {
         lastSyncDate = new Date();
         // Manuel moddaysa localStorage'ı da güncelle ki reload edince tarih gitmesin
@@ -298,6 +320,7 @@ function updateSyncStatus(justSaved = false) {
         statusEl.onclick = null;
     }
 
+    // TARİH HESAPLAMA VE RENKLENDİRME
     if (!lastSyncDate) {
         // Tarih hiç yoksa -> "Yedek Yükle" butonu gibi davran
         statusEl.innerHTML = '<i class="fa-solid fa-upload"></i> Yedek Yükle';
@@ -355,6 +378,7 @@ function updateSyncStatus(justSaved = false) {
     statusEl.style.boxShadow = boxShadow;
 }
 
+// Tarihli dosya adı formatı: "08.02.2026 tarihli Cebimdeki Kasa.json"
 function getBackupFileName() {
     const now = new Date();
     const day = String(now.getDate()).padStart(2, '0');
@@ -363,30 +387,48 @@ function getBackupFileName() {
     return `${day}.${month}.${year} tarihli Cebimdeki Kasa.json`;
 }
 
+// saveData - Tüm kayıt işlemlerini merkezi yönetir
 function saveData() {
-    localStorage.setItem('exp_logs', JSON.stringify(state.expenses));
-    localStorage.setItem('exp_cards', JSON.stringify(state.cards));
-    localStorage.setItem('exp_assets', JSON.stringify(state.assets));
-    localStorage.setItem('exp_methods', JSON.stringify(state.methods));
-    localStorage.setItem('exp_cats', JSON.stringify(state.categories));
-    localStorage.setItem('exp_merchants', JSON.stringify(state.merchants));
-    localStorage.setItem('exp_recurring_plans', JSON.stringify(state.recurringPlans));
-    localStorage.setItem('exp_recurring_income', JSON.stringify(state.recurringIncome));
-    localStorage.setItem('exp_balance_logs', JSON.stringify(state.balanceLogs));
+    try {
+        localStorage.setItem('exp_logs', JSON.stringify(state.expenses));
+        localStorage.setItem('exp_cards', JSON.stringify(state.cards));
+        localStorage.setItem('exp_assets', JSON.stringify(state.assets));
+        localStorage.setItem('exp_methods', JSON.stringify(state.methods));
+        localStorage.setItem('exp_cats', JSON.stringify(state.categories));
+        localStorage.setItem('exp_merchants', JSON.stringify(state.merchants));
+        localStorage.setItem('exp_recurring_plans', JSON.stringify(state.recurringPlans));
+        localStorage.setItem('exp_recurring_income', JSON.stringify(state.recurringIncome));
+        localStorage.setItem('exp_balance_logs', JSON.stringify(state.balanceLogs));
+    } catch (error) {
+        console.error('[Storage] Veriler kaydedilemedi:', error);
+        showToast('Kayıt Hatası', 'Tarayıcı depolama alanı dolu veya kullanılamıyor. Önce yedek alın.', 'error');
+        return false;
+    }
 
-    // Otomatik Dosyaya Yazma
-    saveToFile();
+    // Dosyaya yazma asenkron çalışır; olası hata saveToFile içinde gösterilir.
+    void saveToFile();
+    return true;
 }
 
+/* ======================================== */
 
+function readLocalArray(key, fallback = []) {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(key));
+        return Array.isArray(parsed) ? parsed : fallback;
+    } catch (error) {
+        console.warn(`[Storage] ${key} okunamadı; güvenli varsayılan kullanılıyor.`, error);
+        return fallback;
+    }
+}
 
 let state = {
-    expenses: JSON.parse(localStorage.getItem('exp_logs')) || [],
-    cards: JSON.parse(localStorage.getItem('exp_cards')) || [],
-    assets: JSON.parse(localStorage.getItem('exp_assets')) || [],
-    methods: JSON.parse(localStorage.getItem('exp_methods')) || ['Nakit', 'Havale / EFT'],
-    categories: JSON.parse(localStorage.getItem('exp_cats')) || ['Market', 'Yemek', 'Ulaşım', 'Teknoloji', 'Online Alışveriş', 'Fatura', 'Giyim', 'Sağlık', 'Eğlence', 'Diğer'],
-    merchants: JSON.parse(localStorage.getItem('exp_merchants')) || [],
+    expenses: readLocalArray('exp_logs'),
+    cards: readLocalArray('exp_cards'),
+    assets: readLocalArray('exp_assets'),
+    methods: readLocalArray('exp_methods', ['Nakit', 'Havale / EFT']),
+    categories: readLocalArray('exp_cats', ['Market', 'Yemek', 'Ulaşım', 'Teknoloji', 'Online Alışveriş', 'Fatura', 'Giyim', 'Sağlık', 'Eğlence', 'Diğer']),
+    merchants: readLocalArray('exp_merchants'),
 
     isDark: localStorage.getItem('dark_mode') === 'true',
     activeViewCardId: 'all',
@@ -396,10 +438,12 @@ let state = {
     chart: null,
     isPrivacyMode: localStorage.getItem('privacy_mode') === 'true',
     isWalletHidden: localStorage.getItem('wallet_privacy') === 'true',
-    recurringPlans: JSON.parse(localStorage.getItem('exp_recurring_plans')) || [],
-    recurringIncome: JSON.parse(localStorage.getItem('exp_recurring_income')) || [],
-    balanceLogs: JSON.parse(localStorage.getItem('exp_balance_logs')) || [],
-    dataVersion: parseInt(localStorage.getItem('exp_data_version')) || 1 // v1=TL float, v2=kuruş int
+    // renderMarketTicker() fetchMarketData()'dan önce çağrılabildiği için boş nesneyle başlıyor.
+    marketData: {},
+    recurringPlans: readLocalArray('exp_recurring_plans'),
+    recurringIncome: readLocalArray('exp_recurring_income'),
+    balanceLogs: readLocalArray('exp_balance_logs'),
+    dataVersion: Number.parseInt(localStorage.getItem('exp_data_version'), 10) || 1 // v1=TL, v2=kuruş
 };
 
 /**
@@ -407,60 +451,28 @@ let state = {
  * Called once on first load after update, then dataVersion is set to 2
  */
 function migrateToKurus() {
-    if (state.dataVersion >= 2) return;
+    if (state.dataVersion >= 2) return; // Already migrated
 
     console.log('[Migration] Starting TL → Kuruş conversion...');
 
-    const needsMigration = (val) => {
-        if (val === null || val === undefined) return false;
-        const num = Number(val);
-        return !Number.isInteger(num) || num < 100000;
+    // v1 verileri sözleşme gereği TL, v2 verileri kuruştur. Değerin büyüklüğüne bakarak
+    // tahmin etmek 500 TL ile 500 kuruşu ayıramaz ve bakiyeyi 100 kat bozabilir.
+    const migrateMoney = (record, key) => {
+        if (!record || record[key] === null || record[key] === undefined) return;
+        const value = Number(record[key]);
+        if (Number.isFinite(value)) record[key] = Math.round(value * 100);
     };
 
-    // Migrate expenses
-    state.expenses.forEach(exp => {
-        if (needsMigration(exp.amount)) {
-            exp.amount = Math.round(Number(exp.amount) * 100);
-        }
+    state.expenses.forEach(item => migrateMoney(item, 'amount'));
+    state.cards.forEach(item => migrateMoney(item, 'limit'));
+    state.assets.forEach(item => migrateMoney(item, 'price')); // amount varlık adedidir
+    state.balanceLogs.forEach(item => migrateMoney(item, 'amount'));
+    state.recurringPlans.forEach(item => {
+        migrateMoney(item, 'amount');
+        // Yüzde cashback parasal değer değildir, çarpılmamalı.
+        if (item.cashbackType === 'fixed') migrateMoney(item, 'cashbackValue');
     });
-
-    // Migrate cards (limit)
-    state.cards.forEach(card => {
-        if (needsMigration(card.limit)) {
-            card.limit = Math.round(Number(card.limit) * 100);
-        }
-    });
-
-    // Migrate assets (price, amount stays as quantity)
-    state.assets.forEach(asset => {
-        if (needsMigration(asset.price)) {
-            asset.price = Math.round(Number(asset.price) * 100);
-        }
-    });
-
-    // Migrate balanceLogs
-    state.balanceLogs.forEach(log => {
-        if (needsMigration(log.amount)) {
-            log.amount = Math.round(Number(log.amount) * 100);
-        }
-    });
-
-    // Migrate recurringPlans
-    state.recurringPlans.forEach(plan => {
-        if (needsMigration(plan.amount)) {
-            plan.amount = Math.round(Number(plan.amount) * 100);
-        }
-        if (needsMigration(plan.cashbackValue)) {
-            plan.cashbackValue = Math.round(Number(plan.cashbackValue) * 100);
-        }
-    });
-
-    // Migrate recurringIncome
-    state.recurringIncome.forEach(inc => {
-        if (needsMigration(inc.amount)) {
-            inc.amount = Math.round(Number(inc.amount) * 100);
-        }
-    });
+    state.recurringIncome.forEach(item => migrateMoney(item, 'amount'));
 
     // Mark as migrated
     state.dataVersion = 2;
@@ -472,11 +484,13 @@ function migrateToKurus() {
     console.log('[Migration] Complete! All values now in kuruş (integer cents)');
 }
 
+// Robust Name Matching Helper
 function namesMatch(n1, n2) {
     if (!n1 || !n2) return false;
     return n1.toString().trim().toLowerCase() === n2.toString().trim().toLowerCase();
 }
 
+// HATA 2 FIX: Get local date in YYYY-MM-DD format (avoids UTC timezone issues)
 function getLocalDateISO(date = new Date()) {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -484,12 +498,79 @@ function getLocalDateISO(date = new Date()) {
     return `${year}-${month}-${day}`;
 }
 
+// Generate unique ID to prevent collision (HATA 4 FIX)
+let lastGeneratedId = 0;
 function generateUniqueId() {
-    return Date.now() + Math.floor(Math.random() * 1000000);
+    // Önceki sürümle aynı ölçek (ms * 1000) korunur; aynı milisaniyedeki çağrılarda sıralı artar.
+    const candidate = Date.now() * 1000;
+    lastGeneratedId = Math.max(candidate, lastGeneratedId + 1);
+    return lastGeneratedId;
 }
 
+// Returns a valid local ISO date and clamps days such as 31 February
+// to the last day of that month.
+function getClampedISODate(year, monthIndex, requestedDay) {
+    const lastDay = new Date(year, monthIndex + 1, 0).getDate();
+    const day = Math.min(Math.max(1, Number(requestedDay) || 1), lastDay);
+    return `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
 
+function escapeHTML(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
 
+function sanitizeSpreadsheetCell(value) {
+    const text = String(value ?? '');
+    // Prevent Excel/Sheets formula injection while preserving the visible value.
+    return /^[=+\-@]/.test(text.trimStart()) ? `'${text}` : text;
+}
+
+function revokeDownloadUrl(url) {
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Validates the shape of a backup object before it is written into state.
+// Unknown keys are ignored, wrong types are dropped, broken records are filtered out.
+function sanitizeBackupData(data) {
+    const out = {};
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return out;
+
+    const isRecord = (item) => item && typeof item === 'object' && !Array.isArray(item);
+    const hasValidAmount = (item) => item.amount === undefined || item.amount === null || Number.isFinite(Number(item.amount));
+
+    ['expenses', 'cards', 'assets', 'recurringPlans', 'recurringIncome', 'balanceLogs'].forEach(key => {
+        if (Array.isArray(data[key])) {
+            out[key] = data[key].filter(item => isRecord(item) && hasValidAmount(item));
+        }
+    });
+
+    ['methods', 'categories'].forEach(key => {
+        if (Array.isArray(data[key])) {
+            out[key] = data[key]
+                .filter(item => typeof item === 'string' && item.trim() !== '')
+                .map(item => item.trim());
+        }
+    });
+
+    if (Array.isArray(data.merchants)) {
+        out.merchants = data.merchants.filter(item => (typeof item === 'string' && item.trim() !== '') || isRecord(item));
+    }
+
+    return out;
+}
+
+// --- PARA GİRİŞİ MASKELEME (CURRENCY INPUT FORMATTING) ---
+
+/**
+ * Formats a currency input value as user types
+ * Converts "1500" → "1.500,00" Turkish format
+ * @param {HTMLInputElement} input - The input element to format
+ */
 function formatCurrencyInput(input) {
     let value = input.value;
 
@@ -519,6 +600,12 @@ function formatCurrencyInput(input) {
     }).format(numValue);
 }
 
+/**
+ * Parses a formatted currency string back to a number
+ * Converts "1.500,50" → 1500.50
+ * @param {string} formattedValue - The formatted currency string
+ * @returns {number} - The numeric value
+ */
 function parseCurrencyInput(formattedValue) {
     if (!formattedValue) return 0;
     // Türk formatından sayıya çevir: nokta (binlik) kaldır, virgül (ondalık) noktaya çevir
@@ -526,6 +613,10 @@ function parseCurrencyInput(formattedValue) {
     return parseFloat(cleaned) || 0;
 }
 
+/**
+ * Sets up currency input formatting on specified input elements
+ * @param  {...string} inputIds - IDs of input elements to format
+ */
 function setupCurrencyInputs(...inputIds) {
     inputIds.forEach(id => {
         const input = document.getElementById(id);
@@ -598,6 +689,7 @@ function renderSidebar() {
     `;
 }
 
+// HATA 6 FIX: Event delegation for sidebar elements (prevents event loss on re-render)
 document.addEventListener('click', (e) => {
     // Theme button click
     if (e.target.closest('#theme-btn')) {
@@ -626,9 +718,7 @@ function init() {
     setupModalHTML();
     setupGlobalHotkeys();
     checkRecurringTransactions();
-    setupGlobalHotkeys();
-    checkRecurringTransactions();
-    checkRecurringIncome();
+    checkRecurringIncome(); // GLOBAL TRIGGER
 
     if (window.location.hash === '#settings') {
         setTimeout(() => toggleSettingsView(true), 100);
@@ -638,21 +728,21 @@ function init() {
         state.activeCardId = state.cards[0].id;
     }
 
+    // Event listeners now handled by event delegation (HATA 6 FIX)
 
-
+    // Robust Routing using data-page
     const page = document.body.dataset.page || 'dashboard';
 
     if (page === 'dashboard') {
-        renderDropdowns('exp');
+        renderDropdowns('exp'); // Modernize inputs
         updateDashboard();
         setupAddButton();
         if (document.getElementById('exp-date'))
             document.getElementById('exp-date').valueAsDate = new Date();
 
         setupAutocomplete('exp-merchant', 'exp-merchant-suggestions');
-        setupAutocomplete('exp-merchant', 'exp-merchant-suggestions');
-        setupCurrencyInputs('exp-amount');
-        fetchMarketData();
+        setupCurrencyInputs('exp-amount'); // Currency masking
+        fetchMarketData(); // Ana sayfa açılınca verileri çek
     }
 
     else if (page === 'credit') {
@@ -832,11 +922,13 @@ function init() {
                         });
                     }
 
+                    // --- YEAR VALIDATION ---
                     const yearInput = instance.currentYearElement;
                     if (yearInput) {
                         const minYear = 2010;
                         const maxYear = new Date().getFullYear();
 
+                        // NATIVE CONSTRAINT (Fixes arrow keys)
                         yearInput.min = minYear;
                         yearInput.max = maxYear;
 
@@ -973,10 +1065,11 @@ function addExpense() {
             return;
         }
 
+        const expenseId = generateUniqueId();
         state.expenses.push({
-            id: Date.now(),
+            id: expenseId,
             merchant, description,
-            amount: amountKurus,
+            amount: amountKurus, // Now in kuruş
             method, category,
             isoDate: dateVal, date: formatDateTR(dateVal),
             isCredit: false,
@@ -984,8 +1077,11 @@ function addExpense() {
             recurrenceFrequency: isRecurring ? 'monthly' : null
         });
 
+        // --- NEW: Auto-deduct from Wallet if not credit ---
+        // Since it's not a linked card (checked above), it's a cash/debit expense.
         state.balanceLogs.push({
-            id: Date.now() + 1, // Ensure unique ID from expense
+            id: generateUniqueId(),
+            expenseId: expenseId, // Link to the expense so delete/edit can find this log
             title: merchant, // Use merchant name as description
             amount: -amountKurus, // Negative kuruş for expense
             date: dateVal,
@@ -1011,7 +1107,9 @@ function updateDashboard() {
     renderDropdowns('exp');
     let displayList = [];
     const rawList = state.expenses.slice().sort((a, b) => {
+        // Sort by Date Descending
         if (b.isoDate !== a.isoDate) return b.isoDate.localeCompare(a.isoDate);
+        // Fallback to ID Descending
         return b.id - a.id;
     });
 
@@ -1027,9 +1125,11 @@ function updateDashboard() {
     });
 
     // Filter out future dates for "Recent Transactions" (History)
+    // Use Local Time for "Today" comparison, not UTC
     const now = new Date();
     const localTodayISO = new Date(now.getTime() - (now.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
 
+    // We only show items where date <= today (Local)
     const historyList = displayList.filter(item => item.isoDate <= localTodayISO);
 
     renderList(historyList.slice(0, 10), 'transaction-history');
@@ -1038,15 +1138,16 @@ function updateDashboard() {
     const currentMonth = now.getMonth();
     const currentYear = now.getFullYear();
 
+    // DÜZELTME: isPayment (Borç Ödemesi) olanları toplama dahil etme (!x.isPayment)
     const currentTotal = state.expenses
         .filter(x => { const d = new Date(x.isoDate); return d.getMonth() === currentMonth && d.getFullYear() === currentYear; })
-        .filter(x => !x.isPayment)
+        .filter(x => !x.isPayment) // <-- YENİ EKLENDİ
         .reduce((sum, x) => sum + Number(x.amount), 0);
 
     const prevDate = new Date(currentYear, currentMonth - 1, 1);
     const prevTotal = state.expenses
         .filter(x => { const d = new Date(x.isoDate); return d.getMonth() === prevDate.getMonth() && d.getFullYear() === prevDate.getFullYear(); })
-        .filter(x => !x.isPayment)
+        .filter(x => !x.isPayment) // <-- YENİ EKLENDİ
         .reduce((sum, x) => sum + Number(x.amount), 0);
 
     const grandTotalEl = document.getElementById('grand-total');
@@ -1070,6 +1171,7 @@ function updateDashboard() {
         }
     }
 
+    // Render Wallet Widget
     renderWalletWidget();
 }
 
@@ -1078,7 +1180,7 @@ function renderCreditPage() {
     if (viewSelect) {
         let options = '<option value="all">Tüm Kartlar (Genel Durum)</option>';
         state.cards.forEach(c => {
-            options += `<option value="${c.id}" ${c.id === state.activeViewCardId ? 'selected' : ''}>${c.name}</option>`;
+            options += `<option value="${c.id}" ${c.id === state.activeViewCardId ? 'selected' : ''}>${escapeHTML(c.name)}</option>`;
         });
         viewSelect.innerHTML = options;
         initCustomSelect('view-card-select');
@@ -1088,7 +1190,7 @@ function renderCreditPage() {
     if (formSelect) {
         let formOptions = '<option value="">Kart Seçiniz...</option>';
         state.cards.forEach(c => {
-            formOptions += `<option value="${c.id}">${c.name}</option>`;
+            formOptions += `<option value="${c.id}">${escapeHTML(c.name)}</option>`;
         });
         formSelect.innerHTML = formOptions;
         initCustomSelect('form-card-select');
@@ -1113,6 +1215,7 @@ function updateStatementView() {
     const cardDigits = document.getElementById('card-last-digits');
     const logoDiv = document.querySelector('.card-logo');
 
+    // FIX: Helper to handle month overflow (e.g. Feb 30 -> Mar 2 issues)
     const getClampedDate = (year, month, day) => {
         const daysInMonth = new Date(year, month + 1, 0).getDate();
         const effectiveDay = Math.min(day, daysInMonth);
@@ -1193,11 +1296,16 @@ function updateStatementView() {
             return d >= start && d <= end;
         });
 
+        // FIXED: Show Period Debt (Sum of period expenses - Sum of period payments)
+        // This is strictly for the CURRENT VIEWED PERIOD
         const periodSpends = periodOps.filter(x => !x.isPayment).reduce((sum, x) => sum + Number(x.amount), 0);
         const periodPayments = periodOps.filter(x => x.isPayment).reduce((sum, x) => sum + Number(x.amount), 0);
 
+        // "Dönem Borcu" = Spends in this period - Payments in this period
+        // If it's negative (more paid than spent), it shows 0 (or could show credit)
         const periodDebtReal = Math.max(0, periodSpends - periodPayments);
 
+        // Remaining Limit is still based on GLOBAL debt
         const totalDebtReal = Math.max(0, allSpends - allPayments);
         const remaining = totalLimit - totalDebtReal;
 
@@ -1294,7 +1402,7 @@ function addCreditExpense() {
     if (!selectedCardId) { showToast('Hata', 'Lütfen harcamanın yapılacağı kartı seçin.', 'error'); return; }
 
     const activeCard = state.cards.find(c => c.id === selectedCardId);
-    const amountVal = toKurus(parseCurrencyInput(document.getElementById('cr-amount').value));
+    const amountVal = toKurus(parseCurrencyInput(document.getElementById('cr-amount').value)); // Store in kuruş (formatted input)
     const merchant = document.getElementById('cr-merchant').value.trim();
 
     const allCardOps = state.expenses.filter(x => namesMatch(x.method, activeCard.name));
@@ -1303,7 +1411,7 @@ function addCreditExpense() {
     const currentTotalDebt = Math.max(0, totalSpends - totalPayments);
     const remaining = Number(activeCard.limit) - currentTotalDebt;
 
-    if (amountVal > remaining + 0.1) { showToast('Limit Yetersiz', `Lütfen limitinize uygun harcama yapın veya limitinizi güncelleyin!`, 'error'); return; }
+    if (amountVal > remaining) { showToast('Limit Yetersiz', `Lütfen limitinize uygun harcama yapın veya limitinizi güncelleyin!`, 'error'); return; }
 
     const isRecurring = document.getElementById('cr-recurring') ? document.getElementById('cr-recurring').checked : false;
     const installments = isRecurring ? 1 : parseInt(document.getElementById('cr-installments').value);
@@ -1315,12 +1423,14 @@ function addCreditExpense() {
     saveMerchant(merchant);
 
     const baseDate = new Date(dateInput);
+    // Integer-safe installment splitting (avoid floating point issues)
     const totalAmountKurus = amountVal;
     const baseInstallment = Math.floor(totalAmountKurus / installments);
     const remainder = totalAmountKurus % installments;
 
     for (let i = 0; i < installments; i++) {
         const nextDate = new Date(baseDate);
+        // Remainder goes to first installment
         const currentInstallmentAmount = baseInstallment + (i === 0 ? remainder : 0);
 
         // FIX: Handle 31st day overflow (e.g. Jan 31 -> Feb 28/29)
@@ -1328,15 +1438,16 @@ function addCreditExpense() {
         nextDate.setMonth(baseDate.getMonth() + i);
 
         if (nextDate.getMonth() !== expectedMonth && nextDate.getMonth() !== (expectedMonth + 12) % 12) {
+            // If month jumped (overflow), set to last day of previous month
             nextDate.setDate(0);
         }
 
-        const iso = getLocalDateISO(nextDate);
+        const iso = getLocalDateISO(nextDate); // HATA 2 FIX: Use local date
 
         state.expenses.push({
-            id: generateUniqueId(),
+            id: generateUniqueId(), // HATA 4 FIX: Use unique ID generator
             merchant: installments > 1 ? `${merchant} (${i + 1}/${installments})` : merchant,
-            amount: currentInstallmentAmount,
+            amount: currentInstallmentAmount, // Integer guaranteed
             method: activeCard.name,
             category: category,
             isoDate: iso,
@@ -1371,7 +1482,7 @@ function openCardManagerModal() {
     const cvc = card && card.cvc ? card.cvc : '';
 
     const html = `
-        <div class="modal-input-group"><label>Kart Adı</label><input type="text" id="new-card-name" value="${card ? card.name : ''}" placeholder="Örn: Bonus, Axess"></div>
+        <div class="modal-input-group"><label>Kart Adı</label><input type="text" id="new-card-name" value="${card ? escapeHTML(card.name) : ''}" placeholder="Örn: Bonus, Axess"></div>
         
         <div style="display:flex; gap:10px;">
             <div class="modal-input-group" style="flex:1;">
@@ -1384,22 +1495,21 @@ function openCardManagerModal() {
             </div>
             <div class="modal-input-group" style="flex:1;">
                 <label>Son 4 Hane</label>
-                <input type="text" id="new-card-last4" value="${last4}" maxlength="4" placeholder="1234" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 4);" style="font-family:monospace; letter-spacing:1px;">
+                <input type="text" id="new-card-last4" value="${escapeHTML(last4)}" maxlength="4" placeholder="1234" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 4);" style="font-family:monospace; letter-spacing:1px;">
             </div>
         </div>
 
-        </div>
-
+        <!-- Opsiyonel: CVC ve Son Kullanma Tarihi -->
         <div style="display:flex; gap:10px; margin-top:5px;">
             <div class="modal-input-group" style="flex:1;">
                 <label>Son Kullanma <small style="color:var(--text-light)">(Opsiyonel)</small></label>
-                <input type="text" id="new-card-expiry" value="${expiry}" maxlength="5" placeholder="AA/YY" 
+                <input type="text" id="new-card-expiry" value="${escapeHTML(expiry)}" maxlength="5" placeholder="AA/YY" 
                     oninput="let v=this.value.replace(/[^0-9]/g,''); if(v.length>=2){v=v.slice(0,2)+'/'+v.slice(2,4);} this.value=v.slice(0,5);"
                     style="font-family:monospace; letter-spacing:2px;">
             </div>
             <div class="modal-input-group" style="flex:1;">
                 <label>CVC <small style="color:var(--text-light)">(Opsiyonel)</small></label>
-                <input type="text" id="new-card-cvc" value="${cvc}" maxlength="3" placeholder="123" 
+                <input type="text" id="new-card-cvc" value="${escapeHTML(cvc)}" maxlength="3" placeholder="123" 
                     oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 3);"
                     style="font-family:monospace; letter-spacing:2px;">
             </div>
@@ -1422,7 +1532,7 @@ function openCardManagerModal() {
 function saveCardProcess(editId = null) {
     const name = document.getElementById('new-card-name').value.trim();
     const cutoff = parseInt(document.getElementById('new-card-cutoff').value);
-    const limit = toKurus(parseFloat(document.getElementById('new-card-limit').value));
+    const limit = toKurus(parseFloat(document.getElementById('new-card-limit').value)); // Store in kuruş
     const brand = document.getElementById('new-card-brand').value;
     const last4 = document.getElementById('new-card-last4').value;
     const expiry = document.getElementById('new-card-expiry').value.trim();
@@ -1435,7 +1545,7 @@ function saveCardProcess(editId = null) {
                 const oldName = state.cards[cardIndex].name;
                 state.cards[cardIndex].name = name;
                 state.cards[cardIndex].cutoff = cutoff;
-                state.cards[cardIndex].limit = limit;
+                state.cards[cardIndex].limit = limit; // Already in kuruş
                 state.cards[cardIndex].brand = brand;
                 state.cards[cardIndex].last4 = last4;
                 state.cards[cardIndex].expiry = expiry;
@@ -1450,7 +1560,7 @@ function saveCardProcess(editId = null) {
                 showToast('Güncellendi', 'Kart bilgileri güncellendi.');
             }
         } else {
-            const newCard = { id: Date.now(), name, cutoff, limit, brand, last4, expiry, cvc };
+            const newCard = { id: generateUniqueId(), name, cutoff, limit, brand, last4, expiry, cvc };
             state.cards.push(newCard);
             if (!state.methods.includes(name)) state.methods.push(name);
             state.activeViewCardId = newCard.id;
@@ -1475,11 +1585,13 @@ function deleteActiveCard() {
                     // Delete the card
                     state.cards = state.cards.filter(c => c.id !== state.activeViewCardId);
 
+                    // HATA 3 FIX: Clean up orphan expenses
                     if (cardName) {
                         const beforeCount = state.expenses.length;
                         state.expenses = state.expenses.filter(e => !namesMatch(e.method, cardName));
                         const deletedExpenses = beforeCount - state.expenses.length;
 
+                        // Also clean up recurring plans tied to this card
                         state.recurringPlans = state.recurringPlans.filter(p => !namesMatch(p.method, cardName));
                     }
 
@@ -1495,7 +1607,7 @@ function deleteActiveCard() {
 function renderDropdowns(prefix) {
     const methodSel = document.getElementById(`${prefix}-method-select`);
     if (methodSel) {
-        methodSel.innerHTML = state.methods.map(m => `<option value="${m}">${m}</option>`).join('');
+        methodSel.innerHTML = state.methods.map(m => `<option value="${escapeHTML(m)}">${escapeHTML(m)}</option>`).join('');
         initCustomSelect(`${prefix}-method-select`);
     }
 
@@ -1504,7 +1616,7 @@ function renderDropdowns(prefix) {
         // Handle categories that could be strings or objects {name: ...}
         catSel.innerHTML = state.categories.map(c => {
             const name = (typeof c === 'object' && c.name) ? c.name : c;
-            return `<option value="${name}">${name}</option>`;
+            return `<option value="${escapeHTML(name)}">${escapeHTML(name)}</option>`;
         }).join('');
         initCustomSelect(`${prefix}-category-select`);
     }
@@ -1582,7 +1694,7 @@ function populateFilters() {
         const uniqueMethods = [...new Set([...state.methods, ...state.cards.map(c => c.name)])];
 
         mFilter.innerHTML = '<option value="all">Tüm Yöntemler</option>' +
-            uniqueMethods.map(m => `<option value="${m}">${m}</option>`).join('');
+            uniqueMethods.map(m => `<option value="${escapeHTML(m)}">${escapeHTML(m)}</option>`).join('');
 
         initCustomSelect('filter-method');
     }
@@ -1590,7 +1702,10 @@ function populateFilters() {
     if (cFilter) {
         let catHtml = '<option value="all">Tüm Kategoriler</option>';
         catHtml += '<option value="Kart Ödemesi">Borç Ödemeleri</option>';
-        catHtml += state.categories.map(c => `<option value="${c}">${c}</option>`).join('');
+        catHtml += state.categories.map(c => {
+            const name = (typeof c === 'object' && c.name) ? c.name : c;
+            return `<option value="${escapeHTML(name)}">${escapeHTML(name)}</option>`;
+        }).join('');
         cFilter.innerHTML = catHtml;
         initCustomSelect('filter-category');
     }
@@ -1695,9 +1810,10 @@ function renderFullHistory() {
     const sVal = document.getElementById('filter-search').value.toLocaleLowerCase('tr');
 
     let filtered = state.expenses.filter(item => {
+        if (!item || typeof item !== 'object') return false;
         if (mVal !== 'all' && item.method !== mVal) return false;
         if (cVal !== 'all' && item.category !== cVal) return false;
-        if (sVal && !item.merchant.toLocaleLowerCase('tr').includes(sVal)) return false;
+        if (sVal && !String(item.merchant || '').toLocaleLowerCase('tr').includes(sVal)) return false;
         return checkDateFilter(item.isoDate, dVal);
     });
 
@@ -1705,7 +1821,7 @@ function renderFullHistory() {
     filtered.sort((a, b) => {
         // Tarih karşılaştırması (Yeniden eskiye)
         if (b.isoDate !== a.isoDate) {
-            return b.isoDate.localeCompare(a.isoDate);
+            return String(b.isoDate || '').localeCompare(String(a.isoDate || ''));
         }
         // Eğer tarihler aynıysa son ekleneni üste al
         return b.id - a.id;
@@ -1746,6 +1862,8 @@ function renderList(data, containerId) {
     const container = document.getElementById(containerId);
     if (!container) return;
 
+    data = Array.isArray(data) ? data.filter(item => item && typeof item === 'object') : [];
+
     if (data.length === 0) {
         container.innerHTML = `
             <div class="empty-state">
@@ -1770,7 +1888,7 @@ function renderList(data, containerId) {
 
     data.forEach(item => {
         // String comparison works for ISO dates (YYYY-MM-DD sorts correctly)
-        if (item.isoDate > todayISO) {
+        if (String(item.isoDate || '') > todayISO) {
             futureItems.push(item);
         } else {
             pastItems.push(item);
@@ -1785,7 +1903,7 @@ function renderList(data, containerId) {
 
         // Icon Logic
         let iconClass = 'fa-bag-shopping'; // Default
-        const cat = (item.category || '').toLowerCase();
+        const cat = String(item.category || '').toLowerCase();
 
         if (isPayment) {
             iconClass = 'fa-check';
@@ -1814,8 +1932,8 @@ function renderList(data, containerId) {
                 <i class="fa-solid ${iconClass}"></i>
             </div>
             <div class="t-details">
-                <span class="t-merchant" style="${isPayment ? 'color:var(--success)' : ''}">${item.merchant}</span>
-                <span class="t-meta">${item.description ? item.description + ' • ' : ''}${item.method} • ${item.category || '-'}</span>
+                <span class="t-merchant" style="${isPayment ? 'color:var(--success)' : ''}">${escapeHTML(item.merchant)}</span>
+                <span class="t-meta">${item.description ? escapeHTML(item.description) + ' • ' : ''}${escapeHTML(item.method)} • ${escapeHTML(item.category || '-')}</span>
             </div>
             <div class="t-amount" style="color:${amountClass}">${amountPrefix}${formatMoney(item.amount)}₺</div>
         </div>`;
@@ -1904,6 +2022,7 @@ function renderChart() {
     if (labels.length === 0) return;
     if (state.chart) state.chart.destroy();
 
+    // Center Text Plugin - Dinamik Toplam Gösterimi
     const centerTextPlugin = {
         id: 'centerText',
         afterDraw: function (chart) {
@@ -1913,6 +2032,7 @@ function renderChart() {
             const centerX = (chartArea.left + chartArea.right) / 2;
             const centerY = (chartArea.top + chartArea.bottom) / 2;
 
+            // Hover edilen elementi kontrol et
             let displayText = '';
             let displayLabel = 'TOPLAM';
 
@@ -1935,12 +2055,14 @@ function renderChart() {
 
             ctx.save();
 
+            // Üst label (kategori adı veya TOPLAM)
             ctx.font = `600 14px 'Outfit', sans-serif`;
             ctx.fillStyle = state.isDark ? '#8d99ae' : '#8d99ae';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(displayLabel, centerX, centerY - 15);
 
+            // Ana tutar
             ctx.font = `800 24px 'Outfit', sans-serif`;
             ctx.fillStyle = state.isDark ? '#edf2f4' : '#2b2d42';
             ctx.fillText(displayText, centerX, centerY + 12);
@@ -1965,6 +2087,7 @@ function renderChart() {
             responsive: true,
             maintainAspectRatio: false,
             onHover: (e, elements) => {
+                // Trigger redraw for center text update
                 state.chart.update('none');
             },
             onClick: (e, elements) => {
@@ -2061,7 +2184,14 @@ function toggleSettingsView(showSettings) {
 }
 
 function isValidDate(d) { if (!d) return false; const y = new Date(d).getFullYear(); return y >= 2000 && y <= 2100; }
-function formatDateTR(iso) { const p = iso.split('-'); return `${p[2]}.${p[1]}.${p[0]}`; }
+function formatDateTR(iso) {
+    // Accepts ISO (YYYY-MM-DD or full ISO timestamp) and legacy TR (DD.MM.YYYY) values
+    if (!iso || typeof iso !== 'string') return '-';
+    if (/^\d{2}\.\d{2}\.\d{4}$/.test(iso)) return iso; // already TR format (old records)
+    const p = iso.slice(0, 10).split('-');
+    if (p.length !== 3) return iso;
+    return `${p[2]}.${p[1]}.${p[0]}`;
+}
 function saveData() {
     localStorage.setItem('exp_logs', JSON.stringify(state.expenses));
     localStorage.setItem('exp_cards', JSON.stringify(state.cards));
@@ -2147,14 +2277,14 @@ window.openDetails = function (id) {
     // Build method options: Nakit, Havale/EFT, and all Credit Cards
     const allMethods = ['Nakit', 'Havale / EFT', ...state.cards.map(c => c.name)];
     const methodOptions = allMethods.map(m =>
-        `<option value="${m}" ${m === item.method ? 'selected' : ''}>${m}</option>`
+        `<option value="${escapeHTML(m)}" ${m === item.method ? 'selected' : ''}>${escapeHTML(m)}</option>`
     ).join('');
 
     const html = `
         <div class="modal-input-group">
             <label>Yer</label>
             <div class="input-wrapper" style="position:relative;">
-                <input id="edit-merch" value="${item.merchant}" style="padding-left:40px !important;">
+                <input id="edit-merch" value="${escapeHTML(item.merchant)}" style="padding-left:40px !important;">
                 <i class="fa-solid fa-store" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--text-light); pointer-events:none;"></i>
             </div>
         </div>
@@ -2202,24 +2332,32 @@ window.openDetails = function (id) {
                 const d = document.getElementById('edit-date').value;
                 const newMethod = document.getElementById('edit-method').value;
 
-                if (m && a) {
+                if (m && a > 0 && isValidDate(d)) {
                     const oldMethod = item.method;
                     const oldAmount = item.amount;
                     const oldIsCredit = item.isCredit;
                     const newIsCredit = state.cards.some(c => c.name === newMethod);
 
+                    // --- L02 FIX: Wallet Sync on Method Change ---
+                    // Check if method type changed (Cash <-> Credit)
                     if (oldIsCredit !== newIsCredit) {
                         if (oldIsCredit && !newIsCredit) {
+                            // OLD: Credit Card -> NEW: Cash/Bank
+                            // Effect: Wallet should be DEDUCTED by the new amount
                             state.balanceLogs.push({
-                                id: Date.now(),
+                                id: generateUniqueId(),
+                                expenseId: item.id,
                                 title: `Düzeltme (Kredi -> Nakit): ${m}`,
                                 amount: -a, // Deduct new amount from wallet
                                 date: getLocalDateISO(),
                                 createdAt: new Date().toISOString()
                             });
                         } else if (!oldIsCredit && newIsCredit) {
+                            // OLD: Cash/Bank -> NEW: Credit Card
+                            // Effect: Wallet should be REFUNDED (original amount was deducted)
                             state.balanceLogs.push({
-                                id: Date.now(),
+                                id: generateUniqueId(),
+                                expenseId: item.id,
                                 title: `Düzeltme (Nakit -> Kredi): ${m}`,
                                 amount: oldAmount, // Refund old amount to wallet
                                 date: getLocalDateISO(),
@@ -2231,7 +2369,8 @@ window.openDetails = function (id) {
                         const diff = a - oldAmount;
                         if (diff !== 0) {
                             state.balanceLogs.push({
-                                id: Date.now(),
+                                id: generateUniqueId(),
+                                expenseId: item.id,
                                 title: `Düzeltme: ${m}`,
                                 amount: -diff,
                                 date: getLocalDateISO(),
@@ -2239,6 +2378,7 @@ window.openDetails = function (id) {
                             });
                         }
                     }
+                    // --- L02 FIX END ---
 
                     item.merchant = m;
                     item.amount = a;
@@ -2275,16 +2415,20 @@ function deleteExpense(id) {
     const deletedItem = state.expenses.find(x => x.id === id);
     if (!deletedItem) return;
 
+    // --- EKLENEN KISIM BAŞLANGIÇ ---
+    // Eğer işlem kredi kartı değilse (yani nakit/banka ise), bakiyeye iade et
     if (!deletedItem.isCredit) {
         state.balanceLogs.push({
-            id: Date.now(),
-            title: `İade: ${deletedItem.merchant}`,
-            amount: Number(deletedItem.amount),
+            id: generateUniqueId(),
+            expenseId: deletedItem.id,
+            title: `İade: ${deletedItem.merchant}`, // İade açıklaması
+            amount: Number(deletedItem.amount), // Pozitif tutar (Para girişi)
             date: getLocalDateISO(),
             createdAt: new Date().toISOString()
         });
         showToast('Bakiye İadesi', 'Silinen harcama tutarı cüzdana geri eklendi.', 'info');
     }
+    // --- EKLENEN KISIM BİTİŞ ---
 
     state.expenses = state.expenses.filter(x => x.id !== id);
     saveData();
@@ -2312,15 +2456,15 @@ function showToast(title, message, type = 'success', action = null) {
 
     let actionHtml = '';
     if (action) {
-        actionHtml = `<button class="btn-toast-action" id="toast-action-${Date.now()}">${action.text}</button>`;
+        actionHtml = `<button class="btn-toast-action" id="toast-action-${generateUniqueId()}">${escapeHTML(action.text)}</button>`;
     }
 
     toast.innerHTML = `
         <div style="display:flex; align-items:center; gap:15px; flex:1;">
             <div class="toast-icon"><i class="fa-solid ${iconClass}"></i></div>
             <div class="toast-content">
-                <span class="toast-title">${title}</span>
-                <span class="toast-msg">${message}</span>
+                <span class="toast-title">${escapeHTML(title)}</span>
+                <span class="toast-msg">${escapeHTML(message)}</span>
             </div>
         </div>
         ${actionHtml}
@@ -2346,6 +2490,7 @@ function showToast(title, message, type = 'success', action = null) {
     }, duration);
 }
 
+// YENİ YEDEKLEME FONKSİYONU (Her şeyi kapsar)
 window.downloadBackup = function () {
     const data = {
         expenses: state.expenses,
@@ -2370,9 +2515,11 @@ window.downloadBackup = function () {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
+    revokeDownloadUrl(url);
     showModal('Başarılı', 'Tüm veriler (Cüzdan, Varlıklar, Ayarlar) dahil yedeklendi.');
 }
 
+// YENİ GERİ YÜKLEME FONKSİYONU
 window.changeSyncFile = function () {
     const input = document.getElementById('restore-file-input');
     if (input) input.click();
@@ -2391,36 +2538,42 @@ window.restoreBackup = function (eventOrInput) {
     const reader = new FileReader();
     reader.onload = (e) => {
         try {
-            const data = JSON.parse(e.target.result);
-            if (Array.isArray(data.expenses) && Array.isArray(data.cards)) {
+            const raw = JSON.parse(e.target.result);
+            if (raw && typeof raw === 'object' && Array.isArray(raw.expenses) && Array.isArray(raw.cards)) {
+                // Validate & clean before anything touches localStorage
+                const data = sanitizeBackupData(raw);
+
                 // Temel Veriler
                 const defaultMethods = ['Nakit', 'Havale / EFT'];
                 const defaultCats = ['Market', 'Yemek', 'Ulaşım', 'Teknoloji', 'Online Alışveriş', 'Fatura', 'Giyim', 'Sağlık', 'Eğlence', 'Diğer'];
 
+                // Merge Sets to avoid duplicates
                 const methodsSet = new Set([...defaultMethods, ...(data.methods || [])]);
                 const catsSet = new Set([...defaultCats, ...(data.categories || [])]);
 
-                localStorage.setItem('exp_logs', JSON.stringify(data.expenses));
-                localStorage.setItem('exp_cards', JSON.stringify(data.cards));
+                localStorage.setItem('exp_logs', JSON.stringify(data.expenses || []));
+                localStorage.setItem('exp_cards', JSON.stringify(data.cards || []));
                 localStorage.setItem('exp_methods', JSON.stringify([...methodsSet]));
                 localStorage.setItem('exp_cats', JSON.stringify([...catsSet]));
                 if (data.merchants) localStorage.setItem('exp_merchants', JSON.stringify(data.merchants));
 
+                // Yeni Eklenenler (Eksikse boş array atar)
                 localStorage.setItem('exp_recurring_plans', JSON.stringify(data.recurringPlans || []));
                 localStorage.setItem('exp_recurring_income', JSON.stringify(data.recurringIncome || []));
                 localStorage.setItem('exp_balance_logs', JSON.stringify(data.balanceLogs || []));
                 localStorage.setItem('exp_assets', JSON.stringify(data.assets || []));
 
                 // Ayarlar
-                if (data.isDark !== undefined) localStorage.setItem('dark_mode', data.isDark);
-                if (data.isPrivacyMode !== undefined) localStorage.setItem('privacy_mode', data.isPrivacyMode);
+                if (typeof raw.isDark === 'boolean') localStorage.setItem('dark_mode', raw.isDark);
+                if (typeof raw.isPrivacyMode === 'boolean') localStorage.setItem('privacy_mode', raw.isPrivacyMode);
 
+                // Yedekleme Tarihini Kaydet (Görünürlük için)
                 let backupDate = null;
 
-                if (data.lastSync) {
-                    backupDate = new Date(data.lastSync);
+                if (raw.lastSync) {
+                    backupDate = new Date(raw.lastSync);
                 } else {
-
+                    // 1. Dosya adından YYYY-MM-DD (2026-02-05)
                     const isoMatch = file.name.match(/(\d{4})-(\d{2})-(\d{2})/);
                     if (isoMatch) {
                         backupDate = new Date(`${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}T12:00:00`);
@@ -2442,10 +2595,11 @@ window.restoreBackup = function (eventOrInput) {
 
                 localStorage.setItem('exp_last_sync', backupDate.toISOString());
 
-                if (!data.dataVersion || data.dataVersion < 2) {
+                // Reset dataVersion to trigger migration on reload (for legacy backups)
+                if (!raw.dataVersion || Number(raw.dataVersion) < 2) {
                     localStorage.setItem('exp_data_version', '1');
                 } else {
-                    localStorage.setItem('exp_data_version', data.dataVersion.toString());
+                    localStorage.setItem('exp_data_version', String(Number(raw.dataVersion)));
                 }
 
                 showModal('Tamamlandı', 'Tüm veriler başarıyla yüklendi. Sayfa yenileniyor...');
@@ -2461,6 +2615,8 @@ window.restoreBackup = function (eventOrInput) {
     reader.readAsText(file);
 }
 
+// Dinamik içerik için Event Delegation (Akıllı Dinleyici)
+// Bu kod, settings sayfası sonradan yüklense bile dosya seçimini yakalar.
 document.addEventListener('change', function (e) {
     if (e.target && e.target.id === 'restore-file-input') {
         console.log("[Restore] Yedek dosyası seçildi, işlem başlatılıyor...");
@@ -2474,7 +2630,7 @@ window.confirmReset = function () {
         {
             text: 'Evet, Hepsini Sil', class: 'btn-delete', onClick: () => {
                 localStorage.clear();
-                localStorage.clear();
+                // Extra safety: explicit removal
                 const keys = ['exp_logs', 'exp_cards', 'exp_assets', 'exp_methods', 'exp_cats', 'exp_merchants', 'dark_mode', 'privacy_mode', 'wallet_privacy', 'exp_recurring_plans', 'exp_recurring_income', 'exp_balance_logs'];
                 keys.forEach(k => localStorage.removeItem(k));
 
@@ -2486,16 +2642,35 @@ window.confirmReset = function () {
 }
 function updatePeriodSelector() { }
 
+// === KURUŞ (INTEGER CURRENCY) HELPER FUNCTIONS ===
+// Tüm parasal değerler kuruş cinsinden (integer) saklanır
+// 100.50 TL = 10050 kuruş
+
+/**
+ * TL değerini kuruşa çevirir (kayıt için)
+ * @param {number} tl - TL cinsinden değer (örn: 100.50)
+ * @returns {number} - Kuruş cinsinden integer değer (örn: 10050)
+ */
 function toKurus(tl) {
     if (tl === null || tl === undefined || isNaN(tl)) return 0;
     return Math.round(Number(tl) * 100);
 }
 
+/**
+ * Kuruşu TL'ye çevirir (görüntüleme için)
+ * @param {number} kurus - Kuruş cinsinden integer değer
+ * @returns {number} - TL cinsinden değer
+ */
 function toTL(kurus) {
     if (kurus === null || kurus === undefined || isNaN(kurus)) return 0;
     return Number(kurus) / 100;
 }
 
+/**
+ * Kuruş değerini formatlı TL string'e çevirir
+ * @param {number} kurus - Kuruş cinsinden integer değer
+ * @returns {string} - Formatlı TL (örn: "1.234,50")
+ */
 function formatMoney(kurus) {
     const tl = toTL(kurus);
     return tl.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -2522,6 +2697,7 @@ function updateCardActionButton() {
 function getOfficialHolidays(year) {
     let holidays = {};
 
+    // Fixed Holidays (Same every year)
     holidays[`${year}-01-01`] = "Yılbaşı";
     holidays[`${year}-04-23`] = "Ulusal Egemenlik ve Çocuk Bayramı";
     holidays[`${year}-05-01`] = "Emek ve Dayanışma Günü";
@@ -2530,7 +2706,9 @@ function getOfficialHolidays(year) {
     holidays[`${year}-08-30`] = "Zafer Bayramı";
     holidays[`${year}-10-28`] = "Cumhuriyet Bayramı Arifesi";
     holidays[`${year}-10-29`] = "Cumhuriyet Bayramı";
+    // holidays[`${year}-12-31`] = "Yılbaşı Gecesi"; // Not an official holiday for work, but listed by user.
 
+    // Dynamic Holidays (Specific to 2026/2027)
     if (year === 2026) {
         holidays["2026-03-19"] = "Ramazan Bayramı Arifesi";
         holidays["2026-03-20"] = "Ramazan Bayramı 1.gün";
@@ -2592,7 +2770,10 @@ function openPayDebtModal() {
     const activeCard = state.cards.find(c => c.id === state.activeViewCardId);
     if (!activeCard) return;
 
+    // L05 FIX: Use current date (TODAY) for debt calculation, not the viewed period
+    // This ensures that "Pay Debt" always refers to the actual current debt.
     const today = new Date();
+    // today.setMonth(today.getMonth() + state.periodOffset); <-- REMOVED this line
 
     let start, end;
     const cutoff = activeCard.cutoff;
@@ -2605,9 +2786,11 @@ function openPayDebtModal() {
         end = new Date(today.getFullYear(), today.getMonth() + 1, cutoff);
     }
 
+    // Adjust end date if it falls on weekend/holiday (Accurate Cutoff Date)
     end = getNextWorkDayTR(end);
 
-    const allCardOps = state.expenses.filter(x => x.method === activeCard.name);
+    // namesMatch kullanılıyor: kart adındaki boşluk/büyük-küçük harf farkları borcu sıfır göstermesin.
+    const allCardOps = state.expenses.filter(x => namesMatch(x.method, activeCard.name));
 
     const cumulativeSpends = allCardOps
         .filter(x => !x.isPayment && new Date(x.isoDate) < end)
@@ -2625,7 +2808,7 @@ function openPayDebtModal() {
     const html = `
         <div class="modal-input-group">
             <label>Ödenecek Kart</label>
-            <input type="text" value="${activeCard.name}" disabled style="opacity:0.7; cursor:not-allowed;">
+            <input type="text" value="${escapeHTML(activeCard.name)}" disabled style="opacity:0.7; cursor:not-allowed;">
         </div>
         
         <div class="modal-input-group">
@@ -2635,11 +2818,11 @@ function openPayDebtModal() {
         </div>
         
         <div style="display:flex; gap:10px; margin-bottom:15px;">
-            <button onclick="document.getElementById('debt-payment-amount').value = '${periodDebt}'; document.getElementById('debt-payment-amount').focus();" 
+            <button onclick="document.getElementById('debt-payment-amount').value = '${toTL(periodDebt)}'; document.getElementById('debt-payment-amount').focus();" 
                 style="flex:1; padding:10px; font-size:0.85rem; background:rgba(67, 97, 238, 0.1); color:var(--primary); border:1px solid var(--primary); border-radius:8px; cursor:pointer; transition:0.2s;">
                 <i class="fa-solid fa-calendar-day"></i> Dönem Borcu: <strong>${formatMoney(periodDebt)}₺</strong>
             </button>
-            <button onclick="document.getElementById('debt-payment-amount').value = '${totalDebt}'; document.getElementById('debt-payment-amount').focus();" 
+            <button onclick="document.getElementById('debt-payment-amount').value = '${toTL(totalDebt)}'; document.getElementById('debt-payment-amount').focus();" 
                 style="flex:1; padding:10px; font-size:0.85rem; background:rgba(239, 35, 60, 0.1); color:var(--danger); border:1px solid var(--danger); border-radius:8px; cursor:pointer; transition:0.2s;">
                 <i class="fa-solid fa-wallet"></i> Tüm Borç: <strong>${formatMoney(totalDebt)}₺</strong>
             </button>
@@ -2666,18 +2849,24 @@ function saveDebtPayment(card) {
         return false;
     }
 
-    const allCardOps = state.expenses.filter(x => x.method === card.name);
+    const allCardOps = state.expenses.filter(x => namesMatch(x.method, card.name));
     const totalSpends = allCardOps.filter(x => !x.isPayment).reduce((acc, curr) => acc + curr.amount, 0);
     const totalPayments = allCardOps.filter(x => x.isPayment).reduce((acc, curr) => acc + curr.amount, 0);
     const currentTotalDebt = Math.max(0, totalSpends - totalPayments);
 
-    if (amountVal > (currentTotalDebt + 0.1)) {
+    if (!isValidDate(dateVal)) {
+        showToast('Hata', 'Geçerli bir tarih giriniz.', 'error');
+        return false;
+    }
+
+    if (amountVal > currentTotalDebt) {
         showToast('Limit Hatası', `Toplam borçtan (${formatMoney(currentTotalDebt)}₺) fazla ödeme yapılamaz.`, 'error');
         return false;
     }
 
+    const paymentId = generateUniqueId();
     state.expenses.push({
-        id: Date.now(),
+        id: paymentId,
         merchant: 'Kredi Kartı Borç Ödeme',
         amount: amountVal,
         method: card.name,
@@ -2688,13 +2877,16 @@ function saveDebtPayment(card) {
         isPayment: true
     });
 
+    // --- EKLENEN KISIM BAŞLANGIÇ (Cüzdandan Düşme) ---
     state.balanceLogs.push({
-        id: Date.now() + 1,
+        id: generateUniqueId(),
+        expenseId: paymentId,
         title: `KK Borç Ödemesi: ${card.name}`,
-        amount: -amountVal,
+        amount: -amountVal, // Eksi bakiye (Para çıkışı)
         date: dateVal,
         createdAt: new Date().toISOString()
     });
+    // --- EKLENEN KISIM BİTİŞ ---
 
     saveData();
     updateStatementView();
@@ -2707,6 +2899,7 @@ function initCustomSelect(selectId) {
     const originalSelect = document.getElementById(selectId);
     if (!originalSelect) return;
 
+    // FIX: Only check the element immediately after this select
     const nextEl = originalSelect.nextElementSibling;
     if (nextEl && nextEl.classList.contains('custom-select-wrapper')) {
         nextEl.remove();
@@ -2717,33 +2910,40 @@ function initCustomSelect(selectId) {
     const wrapper = document.createElement('div');
     wrapper.className = 'custom-select-wrapper';
 
+    // Helper to get icon for category/method
     function getIconForOption(text) {
         if (!text) return 'fa-solid fa-tag';
         const t = text.toString().toLowerCase();
 
+        // 1. Placeholder / Default
         if (t.includes('kategori')) return 'fa-solid fa-layer-group';
         if (t.includes('seçiniz') || t.includes('seciniz') || t.includes('tüm kartlar') || t.includes('tum kartlar')) return 'fa-regular fa-credit-card';
 
+        // 2. Specific Turkish Banks & Cards (Prioritized)
         if (t.includes('enpara') || t.includes('ziraat') || t.includes('garanti') || t.includes('yapı kredi') ||
             t.includes('akbank') || t.includes('iş bankası') || t.includes('finans') || t.includes('vakıf') ||
             t.includes('debit')) {
             return 'fa-regular fa-credit-card';
         }
 
+        // 3. Specific Installment/Payment Terms
         if (t.includes('tek çekim') || t.includes('tek cekim')) return 'fa-solid fa-money-bill-1';
         if (t.includes('taksit')) return 'fa-solid fa-layer-group';
         if (t.includes('havale') || t.includes('eft') || t.includes('transfer')) return 'fa-solid fa-money-bill-transfer';
         if (t === 'nakit') return 'fa-solid fa-wallet';
 
+        // Cashback / Return Types
         if (t.includes('iade yok')) return 'fa-solid fa-circle-xmark';
         if (t.includes('yüzde')) return 'fa-solid fa-percent';
         if (t.includes('sabit')) return 'fa-solid fa-turkish-lira-sign';
 
+        // Brand Icons
         if (t.includes('visa')) return 'fa-brands fa-cc-visa';
         if (t.includes('mastercard')) return 'fa-brands fa-cc-mastercard';
         if (t.includes('amex') || t.includes('american express')) return 'fa-brands fa-cc-amex';
         if (t.includes('troy')) return 'fa-regular fa-credit-card';
 
+        // 4. Generic Card Detection (User Created)
         const isUserCard = state.cards && state.cards.some(c => c.name.toLowerCase() === t);
         if (isUserCard) {
             if (t.includes('visa')) return 'fa-brands fa-cc-visa';
@@ -2752,6 +2952,7 @@ function initCustomSelect(selectId) {
             return 'fa-regular fa-credit-card';
         }
 
+        // 5. Categories
         if (t.includes('market')) return 'fa-solid fa-basket-shopping';
         if (t.includes('giyim')) return 'fa-solid fa-shirt';
         if (t.includes('yemek') || t.includes('restoran')) return 'fa-solid fa-utensils';
@@ -2768,6 +2969,7 @@ function initCustomSelect(selectId) {
         if (t.includes('abonelik')) return 'fa-solid fa-repeat';
         if (t.includes('online') || t.includes('alışveriş')) return 'fa-solid fa-cart-shopping';
 
+        // Default
         return 'fa-solid fa-tag';
     }
 
@@ -2777,8 +2979,8 @@ function initCustomSelect(selectId) {
 
     const selectedOption = originalSelect.options[originalSelect.selectedIndex];
     const initialText = selectedOption ? selectedOption.text : 'Seçiniz...';
-
-    trigger.innerHTML = `<i class="${getIconForOption(initialText)}"></i>${initialText}`;
+    // FIX: Using only the returned class from helper (which includes fa-solid/brands/regular)
+    trigger.innerHTML = `<i class="${getIconForOption(initialText)}"></i>${escapeHTML(initialText)}`;
 
     trigger.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -2804,7 +3006,7 @@ function initCustomSelect(selectId) {
         // Add Icon if applicable
         const iconClass = getIconForOption(opt.text);
         // Icon positioning handled by CSS
-        optionDiv.innerHTML = `<i class="${iconClass}"></i>${opt.text}`;
+        optionDiv.innerHTML = `<i class="${iconClass}"></i>${escapeHTML(opt.text)}`;
 
         optionDiv.setAttribute('data-value', opt.value);
 
@@ -2817,7 +3019,7 @@ function initCustomSelect(selectId) {
         if (opt.selected) {
             optionDiv.classList.add('selected');
             // Icon positioning handled by CSS
-            trigger.innerHTML = `<i class="${iconClass}"></i>${opt.text}`;
+            trigger.innerHTML = `<i class="${iconClass}"></i>${escapeHTML(opt.text)}`;
         }
 
         optionDiv.addEventListener('click', function (e) {
@@ -2829,7 +3031,7 @@ function initCustomSelect(selectId) {
             const text = this.textContent.trim();
 
             // Icon positioning handled by CSS
-            trigger.innerHTML = `<i class="${iconClass}"></i>${text}`;
+            trigger.innerHTML = `<i class="${iconClass}"></i>${escapeHTML(text)}`;
             wrapper.classList.remove('open');
 
             optionsList.querySelectorAll('.custom-option').forEach(el => el.classList.remove('selected'));
@@ -2862,6 +3064,8 @@ document.addEventListener('click', function () {
 
 
 async function fetchMarketData() {
+
+    // CACHE CHECK: Rate Limit Prevention (10 mins)
     const lastFetch = localStorage.getItem('last_market_fetch');
     const now = Date.now();
     if (lastFetch && (now - lastFetch < 600000) && state.marketData && Object.keys(state.marketData).length > 0) {
@@ -2871,6 +3075,8 @@ async function fetchMarketData() {
         return;
     }
 
+
+    // 1. YEDEK VERİLER
     const fallbackData = {
         'gram-altin': 7550.00,
         'usd': 43.30,
@@ -2883,6 +3089,9 @@ async function fetchMarketData() {
     }
 
     try {
+        // CoinGecko: Crypto & Gold (PAXG)
+        // Frankfurter: Fiat (EUR) - USD'yi CoinGecko'dan (USDT) alıyoruz çünkü TR piyasasında USDT daha yaygın referans
+
         const cgUrl = 'https://api.coingecko.com/api/v3/simple/price?ids=tether,pax-gold,bitcoin&vs_currencies=try';
         const ffUrl = 'https://api.frankfurter.app/latest?from=EUR&to=TRY';
 
@@ -2896,6 +3105,7 @@ async function fetchMarketData() {
         const cgData = await cgRes.json();
         const ffData = await ffRes.json();
 
+        // --- CoinGecko Verileri ---
         if (cgData.tether && cgData.tether.try) {
             state.marketData['usd'] = cgData.tether.try;
         }
@@ -2903,18 +3113,22 @@ async function fetchMarketData() {
             state.marketData['btc'] = cgData.bitcoin.try;
         }
         if (cgData['pax-gold'] && cgData['pax-gold'].try) {
+            // PAXG (1 Ons) -> Gram Hesabı
             state.marketData['gram-altin'] = cgData['pax-gold'].try / 31.1035;
         }
 
+        // --- Frankfurter Verileri ---
         if (ffData.rates && ffData.rates.TRY) {
             state.marketData['eur'] = ffData.rates.TRY;
         }
+
+
 
         renderMarketTicker();
         if (typeof renderSavingsPage === 'function' && window.location.pathname.includes('savings.html')) {
             renderSavingsPage();
         }
-        localStorage.setItem('last_market_fetch', Date.now());
+        localStorage.setItem('last_market_fetch', Date.now()); // CACHE SUCCESS
 
     } catch (e) {
         console.warn('API Hatası, yedek veriler devrede:', e);
@@ -2940,14 +3154,20 @@ function checkBackupUsage() {
 }
 
 function exportToSheets() {
+    // Google Sheets için özel format (Noktalı virgül yerine tab veya virgül daha iyi olabilir ama TR excel için noktalı virgül standarttır. 
+    // Sheets için en temiz yöntem kopyalanabilir bir alan sunmak veya direkt CSV indirmektir.)
+    // Burada kullanıcı isteğine göre "Sheets" isminde farklı bir CSV formatı sunacağız.
+
     const headers = ['Tarih', 'Yer', 'Aciklama', 'Tutar', 'Yontem', 'Kategori'];
+    // Text cells are quoted, stripped of tabs/newlines and protected against formula injection.
+    const tsvCell = (v) => `"${sanitizeSpreadsheetCell(v).replace(/[\t\r\n]+/g, ' ').replace(/"/g, '""')}"`;
     const rows = state.expenses.map(x => [
-        x.date,
-        `"${x.merchant.replace(/"/g, '""')}"`,
-        `"${(x.description || '').replace(/"/g, '""')}"`,
-        x.amount.toString().replace('.', ','),
-        x.method,
-        x.category
+        tsvCell(x.date),
+        tsvCell(x.merchant),
+        tsvCell(x.description),
+        (Number(x.amount) / 100).toFixed(2).replace('.', ','), // kuruş -> TL
+        tsvCell(x.method),
+        tsvCell(x.category)
     ]);
 
     const csvContent = [
@@ -2963,6 +3183,7 @@ function exportToSheets() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    revokeDownloadUrl(url);
 
     showToast('Başarılı', 'Google Sheets uyumlu dosya (TSV) indirildi.');
 }
@@ -2983,9 +3204,12 @@ function renderMarketTicker() {
     let html = '';
     items.forEach(item => {
         const val = state.marketData[item.key];
+        // FIX: formatMoney expects Kuruş (divides by 100), but marketData is already in TL.
+        // So we use toLocaleString directly.
         const displayVal = val > 0 ? val.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-';
         const isSavings = window.location.pathname.includes('savings.html');
-        const clickAttr = isSavings ? `onclick="document.getElementById('asset-type').value='${item.key}'; document.getElementById('asset-price').value='${val}'; initCustomSelect('asset-type');"` : '';
+        const safePrice = Number(val) > 0 ? Number(val).toFixed(2) : '';
+        const clickAttr = isSavings ? `onclick="document.getElementById('asset-type').value='${item.key}'; document.getElementById('asset-price').value='${safePrice}'; initCustomSelect('asset-type');"` : '';
 
         html += `
             <div class="market-card" ${clickAttr}>
@@ -3006,8 +3230,8 @@ function handleAssetTrade(type) {
     const priceKurus = toKurus(parseFloat(document.getElementById('asset-price').value)); // Store in kuruş
     const dateVal = document.getElementById('asset-date').value;
 
-    if (!amount || amount <= 0 || !priceKurus || !dateVal) {
-        showToast('Hata', 'Miktar ve fiyat giriniz.', 'error');
+    if (!amount || amount <= 0 || !Number.isFinite(amount) || !priceKurus || priceKurus <= 0 || !isValidDate(dateVal)) {
+        showToast('Hata', 'Miktar, fiyat ve tarihi kontrol ediniz.', 'error');
         return;
     }
 
@@ -3023,7 +3247,7 @@ function handleAssetTrade(type) {
     }
 
     const trade = {
-        id: Date.now(),
+        id: generateUniqueId(),
         type: assetType,
         amount: amount, // Quantity stays as float
         price: priceKurus, // Now in kuruş
@@ -3034,14 +3258,17 @@ function handleAssetTrade(type) {
 
     state.assets.push(trade);
 
-    const totalValueKurus = Math.round(amount * priceKurus);
+    // --- EKLENEN KISIM: Cüzdan Bakiyesi Güncelleme ---
+    const totalValueKurus = Math.round(amount * priceKurus); // Total in kuruş
     state.balanceLogs.push({
-        id: Date.now() + 1,
+        id: generateUniqueId(),
+        assetId: trade.id,
         title: `Yatırım ${type === 'buy' ? 'Alışı' : 'Satışı'}: ${assetType.toUpperCase()} (${amount}x)`,
-        amount: type === 'buy' ? -totalValueKurus : totalValueKurus,
-        date: formatDateTR(dateVal),
+        amount: type === 'buy' ? -totalValueKurus : totalValueKurus, // Alışta para çıkar, satışta para girer
+        date: dateVal, // ISO (YYYY-MM-DD)
         createdAt: new Date().toISOString()
     });
+    // ------------------------------------------------
 
     saveData();
 
@@ -3051,7 +3278,7 @@ function handleAssetTrade(type) {
     renderSavingsPage();
 }
 
-
+/* --- RECURRING INCOME LOGIC --- */
 
 window.addRecurringIncome = function () {
     const name = document.getElementById('income-name').value.trim();
@@ -3064,7 +3291,7 @@ window.addRecurringIncome = function () {
     }
 
     state.recurringIncome.push({
-        id: Date.now(),
+        id: generateUniqueId(),
         name: name,
         amount: amount, // Now in kuruş
         day: day,
@@ -3120,8 +3347,8 @@ function renderRecurringIncomeList() {
                         <i class="fa-solid fa-money-bill-trend-up"></i>
                     </div>
                     <div>
-                        <div style="font-weight:600; color:var(--text-main);">${income.name}</div>
-                        <div style="font-size:0.8rem; color:var(--text-light);">Her ayın ${income.day}. günü</div>
+                        <div style="font-weight:600; color:var(--text-main);">${escapeHTML(income.name)}</div>
+                        <div style="font-size:0.8rem; color:var(--text-light);">Her ayın ${Number(income.day) || 1}. günü</div>
                     </div>
                 </div>
                 <div style="display:flex; align-items:center; gap:15px;">
@@ -3143,16 +3370,17 @@ function checkRecurringIncome() {
     state.recurringIncome.forEach(income => {
         if (!income.active) return;
         if (income.lastProcessedMonth === currentMonthStr) return; // Already processed this month
-        if (currentDay < income.day) return; // Not yet time
+        // Days 29/30/31 fall back to the last day of shorter months.
+        const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        if (currentDay < Math.min(income.day, lastDayOfMonth)) return; // Not yet time
 
-        // Process this income
-        const iso = `${currentMonthStr}-${String(income.day).padStart(2, '0')}`;
+        const iso = getClampedISODate(now.getFullYear(), now.getMonth(), income.day);
 
         state.balanceLogs.push({
-            id: Date.now() + Math.random(),
+            id: generateUniqueId(),
             title: `Düzenli Gelir: ${income.name}`,
-            amount: income.amount, // Positive = income
-            date: formatDateTR(iso),
+            amount: Math.round(Number(income.amount) || 0), // Positive = income
+            date: iso,
             isoDate: iso,
             createdAt: new Date().toISOString(),
             recurringIncomeId: income.id
@@ -3215,15 +3443,17 @@ function addRecurringPlan() {
     const method = document.getElementById('rec-method-select').value;
     const autoPay = document.getElementById('rec-autopay').checked;
 
-    // Cashback Fields
+    // Cashback: percentages are plain numbers; fixed amounts are stored in kuruş.
     const cbType = document.getElementById('rec-cb-type').value;
-    const cbValue = parseFloat(document.getElementById('rec-cb-value').value) || 0;
+    const rawCbValue = parseFloat(document.getElementById('rec-cb-value').value) || 0;
+    const cbValue = cbType === 'fixed' ? toKurus(rawCbValue) : rawCbValue;
     const campEnd = document.getElementById('rec-camp-end').value;
 
     // Limit Validation for Credit Cards
-    const matchedCard = state.cards.find(c => c.name.trim().toLowerCase() === method.trim().toLowerCase());
-    if (matchedCard) {
-        const allCardOps = state.expenses.filter(x => x.method === matchedCard.name);
+    const matchedCard = state.cards.find(c => namesMatch(c.name, method));
+    if (matchedCard && !editingRecId) {
+        // Yalnızca yeni planlarda limit kontrolü yapılır; düzenlemede bu ayın harcaması zaten borca dahildir.
+        const allCardOps = state.expenses.filter(x => namesMatch(x.method, matchedCard.name));
         const totalSpends = allCardOps.filter(x => !x.isPayment).reduce((acc, curr) => acc + curr.amount, 0);
         const totalPayments = allCardOps.filter(x => x.isPayment).reduce((acc, curr) => acc + curr.amount, 0);
         const currentDebt = Math.max(0, totalSpends - totalPayments);
@@ -3262,21 +3492,22 @@ function addRecurringPlan() {
                         if (now > new Date(updatedPlan.campaignEndDate)) isCampaignActive = false;
                     }
                     if (isCampaignActive) {
-                        if (updatedPlan.cashbackType === 'percent') finalAmount -= (updatedPlan.amount * (updatedPlan.cashbackValue / 100));
-                        else if (updatedPlan.cashbackType === 'fixed') finalAmount -= updatedPlan.cashbackValue;
+                        const cbVal = Number(updatedPlan.cashbackValue) || 0;
+                        if (updatedPlan.cashbackType === 'percent') finalAmount -= (finalAmount * (cbVal / 100));
+                        else if (updatedPlan.cashbackType === 'fixed') finalAmount -= cbVal;
                     }
-                    finalAmount = Math.max(0, finalAmount);
+                    finalAmount = Math.max(0, Math.round(finalAmount));
 
                     const expIdx = state.expenses.findIndex(e => e.recurringPlanId === editingRecId && e.isoDate.startsWith(currentMonthStr));
                     if (expIdx > -1) {
                         const matchedCard = state.cards.find(c => namesMatch(c.name, updatedPlan.method));
                         // FIX: Update date logic when editing plan
-                        const newIsoDate = `${currentMonthStr}-${String(updatedPlan.day).padStart(2, '0')}`;
+                        const newIsoDate = getClampedISODate(now.getFullYear(), now.getMonth(), updatedPlan.day);
 
                         state.expenses[expIdx] = {
                             ...state.expenses[expIdx],
                             merchant: updatedPlan.name,
-                            amount: Number(finalAmount),
+                            amount: Math.round(Number(finalAmount)),
                             method: matchedCard ? matchedCard.name : updatedPlan.method,
                             isCredit: !!matchedCard,
                             isoDate: newIsoDate,           // DATE UPDATE
@@ -3298,9 +3529,10 @@ function addRecurringPlan() {
             }
 
             state.recurringPlans.push({
-                id: Date.now(),
+                id: generateUniqueId(),
                 name, amount, day, method,
                 autoPay,
+                createdAt: new Date().toISOString(),
                 icon: selectedRecIcon,
                 cashbackType: cbType,
                 cashbackValue: cbValue,
@@ -3381,7 +3613,7 @@ function renderRecurringList() {
                 cashbackText = `%${plan.cashbackValue} İade`;
             } else if (plan.cashbackType === 'fixed') {
                 deduction = plan.cashbackValue;
-                cashbackText = `${plan.cashbackValue}₺ İade`;
+                cashbackText = `${formatMoney(plan.cashbackValue)}₺ İade`;
             }
             netCost = Math.max(0, plan.amount - deduction); // Prevent negative cost
         }
@@ -3392,9 +3624,9 @@ function renderRecurringList() {
                     <i class="${plan.icon || 'fa-solid fa-bolt'}"></i>
                 </div>
                 <div class="rec-info-col">
-                    <div class="rec-name">${plan.name}</div>
+                    <div class="rec-name">${escapeHTML(plan.name)}</div>
                     <div class="rec-sub">
-                        <span>Her ayın ${plan.day}. günü</span> • <span>${plan.method}</span>
+                        <span>Her ayın ${Number(plan.day) || 1}. günü</span> • <span>${escapeHTML(plan.method)}</span>
                         ${plan.autoPay ? '<i class="fa-solid fa-bolt" style="color:var(--warning);" title="Otomatik Ödeme"></i>' : ''}
                     </div>
                      ${plan.campaignEndDate ? `<div style="font-size:0.75rem; color:${warningClass.includes('red') ? 'var(--danger)' : 'var(--text-light)'}">Kampanya Bitiş: ${formatDateTR(plan.campaignEndDate)}</div>` : ''}
@@ -3431,13 +3663,15 @@ function editRecurringPlan(id) {
 
     // Populate Form
     document.getElementById('rec-name').value = plan.name;
-    document.getElementById('rec-amount').value = plan.amount;
+    document.getElementById('rec-amount').value = (Number(plan.amount) / 100).toFixed(2);
     document.getElementById('rec-day').value = plan.day;
     document.getElementById('rec-method-select').value = plan.method;
     document.getElementById('rec-autopay').checked = plan.autoPay;
 
     document.getElementById('rec-cb-type').value = plan.cashbackType || 'none';
-    document.getElementById('rec-cb-value').value = plan.cashbackValue || '';
+    document.getElementById('rec-cb-value').value = plan.cashbackType === 'fixed'
+        ? (Number(plan.cashbackValue || 0) / 100).toFixed(2)
+        : (plan.cashbackValue || '');
     if (document.getElementById('rec-camp-end')) document.getElementById('rec-camp-end').value = plan.campaignEndDate || '';
 
     // Icon
@@ -3556,10 +3790,11 @@ function renderCalendarPage() {
 
         // Find expenses
         const dayExpenses = state.expenses.filter(x => x.isoDate === currentDateStr);
-        const dayTotal = dayExpenses.reduce((acc, curr) => acc + curr.amount, 0);
+        // Borç ödemeleri harcama değildir; takvim toplamına dahil edilmez.
+        const dayTotal = dayExpenses.filter(x => !x.isPayment).reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
 
-        // Find recurring
-        const recurringDue = state.recurringPlans.filter(p => p.active && p.day === i);
+        // Find recurring (29/30/31 günlü planlar kısa aylarda ayın son gününe düşer)
+        const recurringDue = state.recurringPlans.filter(p => p.active && Math.min(Number(p.day) || 1, totalDays) === i);
 
         const dayEl = document.createElement('div');
         let classes = 'cal-day';
@@ -3573,11 +3808,11 @@ function renderCalendarPage() {
         let html = `<div class="cal-date-num ${isWeekend || isHoliday ? 'red-text' : ''}">${i}</div>`;
 
         if (isHoliday) {
-            html += `<div class="holiday-name">${isHoliday}</div>`;
+            html += `<div class="holiday-name">${escapeHTML(isHoliday)}</div>`;
         }
 
         if (dayTotal > 0) {
-            html += `<div class="cal-total ${dayTotal > 2000 ? 'high-spend' : ''}">${formatMoney(dayTotal)}₺</div>`;
+            html += `<div class="cal-total ${dayTotal > 200000 ? 'high-spend' : ''}">${formatMoney(dayTotal)}₺</div>`; // 2.000 TL = 200.000 kuruş
         } else if (today > dateObj) {
             // Show checkmark for all past days with zero spending
             html += `<div class="no-spend-badge"><i class="fa-solid fa-check"></i></div>`;
@@ -3609,7 +3844,7 @@ function showDayDetails(dateStr, expenses, recurring) {
         content += `<h4 style="margin-bottom:10px; color:var(--text-light)">Planlı Ödemeler</h4>`;
         recurring.forEach(r => {
             content += `<div style="padding:10px; background:rgba(67,97,238,0.05); border-radius:8px; margin-bottom:5px; font-size:0.9rem;">
-                <strong>${r.name}</strong> - ${formatMoney(r.amount)}₺
+                <strong>${escapeHTML(r.name)}</strong> - ${formatMoney(r.amount)}₺
              </div>`;
         });
         content += `<hr style="margin:15px 0; border:0; border-top:1px solid var(--border)">`;
@@ -3620,7 +3855,7 @@ function showDayDetails(dateStr, expenses, recurring) {
         expenses.forEach(x => {
             content += `
                 <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-size:0.9rem;">
-                    <span>${x.merchant}</span>
+                    <span>${escapeHTML(x.merchant)}</span>
                     <span style="font-weight:700;">${formatMoney(x.amount)}₺</span>
                 </div>
             `;
@@ -3682,11 +3917,11 @@ function renderSavingsPage() {
                     <i class="fa-solid ${iconClass}"></i>
                 </div>
                 <div class="t-details">
-                    <span class="t-merchant">${getAssetLabel(t.type)}</span>
-                    <span class="t-meta">${t.date} • ${formatMoney(t.price)} TL'den</span>
+                    <span class="t-merchant">${escapeHTML(getAssetLabel(t.type))}</span>
+                    <span class="t-meta">${escapeHTML(t.date)} • ${formatMoney(t.price)} TL'den</span>
                 </div>
                 <div class="t-amount" style="color:${colorClass}">
-                    ${t.tradeType === 'buy' ? '+' : '-'}${t.amount} <small>${getAssetUnit(t.type)}</small>
+                    ${t.tradeType === 'buy' ? '+' : '-'}${Number(t.amount).toLocaleString('tr-TR', { maximumFractionDigits: 8 })} <small>${escapeHTML(getAssetUnit(t.type))}</small>
                 </div>
             </div>
         `);
@@ -3702,7 +3937,7 @@ function renderSavingsPage() {
         const item = portfolio[key];
         if (item.qty > 0.0001) {
             // API returns prices in TL, convert to kuruş for calculation
-            const rawMarketPrice = state.marketData[key] || 0;
+            const rawMarketPrice = Number(state.marketData?.[key]) || 0;
             const currentPriceKurus = toKurus(rawMarketPrice); // TL → Kuruş
             const currentValue = item.qty * currentPriceKurus; // Now in kuruş
             const profit = currentValue - item.totalCost; // Both in kuruş
@@ -3763,7 +3998,7 @@ function openAssetTransactionDetails(id) {
 
     const html = `
         <div class="modal-input-group"><label>Miktar</label><input type="number" id="edit-asset-amount" value="${item.amount}"></div>
-        <div class="modal-input-group"><label>Birim Fiyat (TL)</label><input type="number" id="edit-asset-price" value="${item.price}"></div>
+        <div class="modal-input-group"><label>Birim Fiyat (TL)</label><input type="number" id="edit-asset-price" min="0" step="0.01" value="${(Number(item.price) / 100).toFixed(2)}"></div>
         <div class="modal-input-group"><label>Tarih</label><input type="date" id="edit-asset-date" value="${item.isoDate}"></div>
         <div class="modal-input-group">
             <label>İşlem Türü</label>
@@ -3781,7 +4016,8 @@ function openAssetTransactionDetails(id) {
 }
 
 function saveAssetEdit(id, originalItem) {
-    const amount = roundToTwo(parseFloat(document.getElementById('edit-asset-amount').value)); // Asset qty stays float
+    // Quantity stays a raw float: rounding to 2 decimals turned small amounts (e.g. 0.0005 BTC) into 0.
+    const amount = parseFloat(document.getElementById('edit-asset-amount').value);
     const price = toKurus(parseFloat(document.getElementById('edit-asset-price').value)); // Price in kuruş
     const dateVal = document.getElementById('edit-asset-date').value;
     const tradeType = document.getElementById('edit-asset-tradeType').value;
@@ -3789,20 +4025,20 @@ function saveAssetEdit(id, originalItem) {
     if (amount > 0 && price > 0 && dateVal) {
 
         // --- EKLENEN KISIM: Bakiye Farkını Hesapla ---
-        const oldTotal = originalItem.amount * originalItem.price;
+        const oldTotal = Math.round(originalItem.amount * originalItem.price);
         const oldImpact = originalItem.tradeType === 'buy' ? -oldTotal : oldTotal;
 
-        const newTotal = amount * price;
+        const newTotal = Math.round(amount * price);
         const newImpact = tradeType === 'buy' ? -newTotal : newTotal;
 
         const diff = newImpact - oldImpact;
 
-        if (Math.abs(diff) > 0.01) {
+        if (Math.abs(diff) > 0) {
             state.balanceLogs.push({
-                id: Date.now(),
+                id: generateUniqueId(),
                 title: `Düzenleme: ${getAssetLabel(originalItem.type)} (${originalItem.id})`,
                 amount: diff,
-                date: formatDateTR(dateVal),
+                date: dateVal,
                 createdAt: new Date().toISOString()
             });
         }
@@ -3837,12 +4073,12 @@ function deleteAssetTransaction(id) {
                 class: 'btn-delete',
                 onClick: () => {
                     // --- EKLENEN KISIM BAŞLANGIÇ (İade/Düzeltme) ---
-                    const totalVal = item.amount * item.price;
+                    const totalVal = Math.round(item.amount * item.price);
 
                     if (item.tradeType === 'buy') {
                         // "Alış" işlemini siliyorsak, harcanan parayı cüzdana GERİ EKLE (+)
                         state.balanceLogs.push({
-                            id: Date.now(),
+                            id: generateUniqueId(),
                             title: `İptal: ${getAssetLabel(item.type)} Alışı`,
                             amount: totalVal,
                             date: getLocalDateISO(),
@@ -3851,7 +4087,7 @@ function deleteAssetTransaction(id) {
                     } else {
                         // "Satış" işlemini siliyorsak, cüzdana giren parayı GERİ AL (-)
                         state.balanceLogs.push({
-                            id: Date.now(),
+                            id: generateUniqueId(),
                             title: `İptal: ${getAssetLabel(item.type)} Satışı`,
                             amount: -totalVal,
                             date: getLocalDateISO(),
@@ -3872,8 +4108,7 @@ function deleteAssetTransaction(id) {
 }
 
 function openSellAllModal(type, qty) {
-    const currentPrice = state.marketData[type] || 0;
-    const estTotal = qty * currentPrice;
+    const currentPrice = Number(state.marketData?.[type]) || 0;
     const label = getAssetLabel(type);
 
     const html = `
@@ -3881,8 +4116,8 @@ function openSellAllModal(type, qty) {
             Toplam <strong>${qty} ${getAssetUnit(type)}</strong> varlığınızın tamamı satılacak.
         </div>
         <div class="modal-input-group">
-            <label>Satış Fiyatı (Birim)</label>
-            <input type="number" id="sell-all-price" value="${currentPrice}">
+            <label>Satış Fiyatı (Birim, TL)</label>
+            <input type="number" id="sell-all-price" min="0" step="0.01" value="${currentPrice}">
         </div>
         <div class="modal-input-group">
             <label>İşlem Tarihi</label>
@@ -3894,12 +4129,13 @@ function openSellAllModal(type, qty) {
         { text: 'Vazgeç', class: 'btn-cancel' },
         {
             text: 'Satışı Onayla', class: 'btn-confirm', onClick: () => {
-                const finalPrice = parseFloat(document.getElementById('sell-all-price').value);
+                // Input is in TL; the rest of the app stores prices in kuruş.
+                const finalPrice = toKurus(parseFloat(document.getElementById('sell-all-price').value));
                 const finalDate = document.getElementById('sell-all-date').value;
 
                 if (finalPrice > 0 && finalDate) {
                     state.assets.push({
-                        id: Date.now(),
+                        id: generateUniqueId(),
                         type: type,
                         amount: qty,
                         price: finalPrice,
@@ -3909,12 +4145,12 @@ function openSellAllModal(type, qty) {
                     });
 
                     // --- EKLENEN KISIM: Cüzdan Bakiyesi Güncelleme ---
-                    const totalVal = qty * finalPrice;
+                    const totalVal = Math.round(qty * finalPrice);
                     state.balanceLogs.push({
-                        id: Date.now() + 1,
+                        id: generateUniqueId(),
                         title: `Varlık Satışı (Tümü): ${getAssetLabel(type)}`,
                         amount: totalVal,
-                        date: formatDateTR(finalDate), // isoDate formatında kaydedilip görüntülenirken formatlanmalı aslında, ama yapıya uyuyoruz
+                        date: finalDate, // ISO (YYYY-MM-DD); formatted with formatDateTR when displayed
                         createdAt: new Date().toISOString()
                     });
                     // ------------------------------------------------
@@ -4029,29 +4265,34 @@ function togglePrivacyMode() {
 }
 
 function exportToExcel() {
-    const headers = ['Tarih', 'Yer', 'Tutar', 'Yöntem', 'Kategori', 'Tür'];
+    const headers = ['Tarih', 'Yer', 'Tutar (TL)', 'Yöntem', 'Kategori', 'Tür'];
+    // Quote every text cell, escape quotes, neutralise formula prefixes (= + - @)
+    const csvCell = (value) => `"${sanitizeSpreadsheetCell(value).replace(/"/g, '""').replace(/[\r\n]+/g, ' ')}"`;
+
     const rows = state.expenses.map(x => [
-        x.date,
-        `"${x.merchant.replace(/"/g, '""')}"`,
-        x.amount.toString().replace('.', ','),
-        x.method,
-        x.category,
-        x.isCredit ? 'Kredi Kartı' : 'Nakit/Banka'
+        csvCell(x.date || ''),
+        csvCell(x.merchant || ''),
+        // Amounts are stored in kuruş; export as TL with a comma decimal for Turkish Excel
+        ((Number(x.amount) || 0) / 100).toFixed(2).replace('.', ','),
+        csvCell(x.method || ''),
+        csvCell(x.category || ''),
+        csvCell(x.isPayment ? 'Kart Ödemesi' : (x.isCredit ? 'Kredi Kartı' : 'Nakit/Banka'))
     ]);
 
-    const csvContent = [
+    const csvContent = '\uFEFF' + [
         headers.join(';'),
         ...rows.map(r => r.join(';'))
-    ].join('\n');
+    ].join('\r\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.setAttribute("href", url);
-    link.setAttribute("download", `harcamalar_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute("download", `harcamalar_${getLocalDateISO()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    revokeDownloadUrl(url);
 
     showToast('Başarılı', 'Excel raporu indirildi.');
 }
@@ -4126,32 +4367,42 @@ function checkRecurringTransactions() {
             // Check if plan was active during this month (campaign check)
             let isCampaignActive = true;
             if (plan.campaignEndDate) {
-                const endDate = new Date(plan.campaignEndDate);
-                const checkDate = new Date(y, m, plan.day);
+                const endDate = new Date(`${plan.campaignEndDate}T23:59:59`);
+                const checkDate = new Date(`${getClampedISODate(y, m, plan.day)}T12:00:00`);
                 if (checkDate > endDate) isCampaignActive = false;
             }
 
-            // Calculate final amount with cashback
-            let finalAmount = plan.amount;
+            // Calculate final amount with cashback (all values in kuruş, keep integers)
+            let finalAmount = Number(plan.amount) || 0;
             if (isCampaignActive) {
+                const cbValue = Number(plan.cashbackValue) || 0;
                 if (plan.cashbackType === 'percent') {
-                    finalAmount -= (plan.amount * (plan.cashbackValue / 100));
+                    finalAmount -= (finalAmount * (cbValue / 100));
                 } else if (plan.cashbackType === 'fixed') {
-                    finalAmount -= plan.cashbackValue;
+                    finalAmount -= cbValue;
                 }
-                finalAmount = Math.max(0, finalAmount);
             }
+            finalAmount = Math.max(0, Math.round(finalAmount));
 
             // Create expense for this month
-            const daysInTargetMonth = new Date(y, m + 1, 0).getDate();
-            const effectiveDay = Math.min(plan.day, daysInTargetMonth);
-            const iso = `${y}-${String(m + 1).padStart(2, '0')}-${String(effectiveDay).padStart(2, '0')}`;
+            const iso = getClampedISODate(y, m, plan.day);
+
+            // DUPLICATE GUARD: skip if an auto expense already exists for this plan+month
+            const alreadyExists = state.expenses.some(x =>
+                x.isRecurring && x.recurringPlanId === plan.id &&
+                typeof x.isoDate === 'string' && x.isoDate.startsWith(monthStr)
+            );
+            if (alreadyExists) {
+                plan.lastProcessedMonth = monthStr;
+                changeMade = true;
+                continue;
+            }
 
             // LIMIT CHECK LOGIC
             let canProcess = true;
             const matchedCard = state.cards.find(c => namesMatch(c.name, plan.method));
             if (matchedCard) {
-                const allCardOps = state.expenses.filter(x => x.method === matchedCard.name);
+                const allCardOps = state.expenses.filter(x => namesMatch(x.method, matchedCard.name));
                 const totalSpends = allCardOps.filter(x => !x.isPayment).reduce((acc, curr) => acc + curr.amount, 0);
                 const totalPayments = allCardOps.filter(x => x.isPayment).reduce((acc, curr) => acc + curr.amount, 0);
                 const currentDebt = Math.max(0, totalSpends - totalPayments);
@@ -4163,7 +4414,17 @@ function checkRecurringTransactions() {
                 }
             }
 
-            if (canProcess) {
+            if (!canProcess) {
+                // Mark the month as handled so the same month is not retried on every page load
+                plan.lastProcessedMonth = monthStr;
+                changeMade = true;
+                if (y === currentYear && m === currentMonth) {
+                    showToast('Otomatik Ödeme Atlandı', `${plan.name}: kart limiti yetersiz (${formatMoney(finalAmount)}₺)`, 'error');
+                }
+                continue;
+            }
+
+            {
                 state.expenses.push({
                     id: generateUniqueId(),
                     merchant: plan.name,
@@ -4181,24 +4442,24 @@ function checkRecurringTransactions() {
                 // Auto-deduct from Wallet if NOT credit
                 if (!matchedCard) {
                     state.balanceLogs.push({
-                        id: Date.now() + Math.random(),
+                        id: generateUniqueId(),
                         title: `Otomatik Ödeme: ${plan.name}`,
                         amount: -finalAmount,
-                        date: formatDateTR(iso),
+                        date: iso,
+                        expenseId: state.expenses[state.expenses.length - 1].id,
+                        recurringPlanId: plan.id,
                         createdAt: new Date().toISOString()
                     });
                 }
 
-
                 // Update last processed month
                 plan.lastProcessedMonth = monthStr;
                 changeMade = true;
-            }
-            changeMade = true;
 
-            // Show toast only for current month
-            if (y === currentYear && m === currentMonth) {
-                showToast('Otomatik Ödeme', `${plan.name} ödendi (${formatMoney(finalAmount)}₺)`);
+                // Show toast only for current month and only when actually paid
+                if (y === currentYear && m === currentMonth) {
+                    showToast('Otomatik Ödeme', `${plan.name} ödendi (${formatMoney(finalAmount)}₺)`);
+                }
             }
         }
     });
@@ -4240,8 +4501,8 @@ function openWalletDetails() {
     const recurringHtml = state.recurringIncome.map(inc => `
         <div class="wm-item positive">
             <div class="wm-item-left">
-                <span class="wm-item-desc">${inc.name}</span>
-                <span class="wm-item-date">Her ay ${inc.day}. gün</span>
+                <span class="wm-item-desc">${escapeHTML(inc.name)}</span>
+                <span class="wm-item-date">Her ay ${Number(inc.day) || 1}. gün</span>
             </div>
             <div class="wm-item-right" style="display:flex; align-items:center; gap:10px;">
                 <span class="wm-item-amount pos" style="${blurStyle}">+${formatMoney(inc.amount)}₺</span>
@@ -4257,7 +4518,7 @@ function openWalletDetails() {
                 <input type="checkbox" class="log-checkbox" data-id="${log.id}">
             </div>
             <div class="wm-item-left">
-                <span class="wm-item-desc">${log.title}</span>
+                <span class="wm-item-desc">${escapeHTML(log.title)}</span>
                 <span class="wm-item-date">${formatDateTR(log.date)}</span>
             </div>
             <span class="wm-item-amount ${Number(log.amount) >= 0 ? 'pos' : 'neg'}" style="${blurStyle}">
@@ -4369,8 +4630,8 @@ function addBalanceLog() {
     const title = document.getElementById('w-desc').value.trim();
     const date = document.getElementById('w-date').value;
 
-    if (!amountVal || !title || !date) {
-        showToast('Eksik', 'Lütfen tutar ve açıklama giriniz.', 'error');
+    if (!amountVal || !title || !isValidDate(date) || !(Number(amountVal) > 0)) {
+        showToast('Eksik', 'Lütfen geçerli tutar, açıklama ve tarih giriniz.', 'error');
         return;
     }
 
@@ -4380,7 +4641,7 @@ function addBalanceLog() {
     }
 
     state.balanceLogs.push({
-        id: Date.now(),
+        id: generateUniqueId(),
         title,
         amount: amountKurus, // Now in kuruş
         date,
@@ -4452,16 +4713,20 @@ window.deleteSelectedLogs = function () {
         return;
     }
 
+    // Modal DOM'dan kaldırılmadan önce kimlikleri kopyala; aksi hâlde canlı NodeList boşalır.
+    const idsToDelete = Array.from(checked)
+        .map(cb => Number(cb.dataset.id))
+        .filter(Number.isFinite);
+
     closeModal();
     setTimeout(() => {
-        showModal('Toplu Silme', `${checked.length} kayıt silinecek. Emin misin?`, [
+        showModal('Toplu Silme', `${idsToDelete.length} kayıt silinecek. Emin misin?`, [
             { text: 'Vazgeç', class: 'btn-cancel', onClick: () => setTimeout(openWalletDetails, 100) },
             {
                 text: 'Evet, Sil',
                 class: 'btn-delete',
                 onClick: () => {
-                    const idsToDelete = Array.from(checked).map(cb => Number(cb.dataset.id));
-                    state.balanceLogs = state.balanceLogs.filter(l => !idsToDelete.includes(l.id));
+                    state.balanceLogs = state.balanceLogs.filter(l => !idsToDelete.includes(Number(l.id)));
                     saveData();
                     renderWalletWidget();
                     closeModal();
@@ -4493,7 +4758,7 @@ window.saveRecurringIncomeFromModal = function () {
     }
 
     state.recurringIncome.push({
-        id: Date.now(),
+        id: generateUniqueId(),
         name: name,
         amount: amount, // Now in kuruş
         day: day,
