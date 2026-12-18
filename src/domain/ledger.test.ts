@@ -147,4 +147,33 @@ describe('calculatePeriodCashflow', () => {
       net: 65000,
     });
   });
+
+  it('excludes asset trade cash legs (assetTradeId) from period cashflow', () => {
+    const txs: Transaction[] = [
+      makeTx({ id: 't1', type: 'income', amount: 100000, date: '2025-05-01', accountId: 'acc-bank' }),
+      makeTx({ id: 't2', type: 'expense', amount: 25000, date: '2025-05-05', accountId: 'acc-bank' }),
+      makeTx({
+        id: 't3',
+        type: 'expense',
+        amount: 50000,
+        date: '2025-05-10',
+        accountId: 'acc-bank',
+        assetTradeId: 'trade-1',
+      }),
+      makeTx({
+        id: 't4',
+        type: 'income',
+        amount: 60000,
+        date: '2025-05-20',
+        accountId: 'acc-bank',
+        assetTradeId: 'trade-2',
+      }),
+    ];
+
+    expect(calculatePeriodCashflow(txs, '2025-05-01', '2025-05-31')).toEqual({
+      income: 100000,
+      expense: 25000,
+      net: 75000,
+    });
+  });
 });

@@ -117,4 +117,54 @@ describe('canSell', () => {
     expect(canSell(trades, 'BTC', '-0.1')).toBe(false);
     expect(canSell(trades, 'BTC', 'abc')).toBe(false);
   });
+
+  it('processes same-day buy before sell even when sell appears first in input', () => {
+    const trades: AssetTrade[] = [
+      makeTrade({ id: 's1', symbol: 'XAU_G', side: 'sell', quantity: '1', unitPrice: 350000, date: '2025-03-01' }),
+      makeTrade({ id: 'b1', symbol: 'XAU_G', side: 'buy', quantity: '2', unitPrice: 300000, date: '2025-03-01' }),
+    ];
+
+    const summary = calculatePortfolio(trades, { XAU_G: 400000 });
+    const pos = summary.positions[0]!;
+    expect(pos.quantity).toBe(1);
+    expect(pos.averageUnitCost).toBe(300000);
+    expect(pos.totalCost).toBe(300000);
+    expect(pos.realizedPnL).toBe(50000);
+    expect(canSell(trades, 'XAU_G', '1')).toBe(true);
+    expect(canSell(trades, 'XAU_G', '1.5')).toBe(false);
+  });
+
+  it('treats zero and negative marketPrices as missing (null) in positions and summary (Y14)', () => {
+    const trades: AssetTrade[] = [
+      makeTrade({ id: '1', symbol: 'BTC', side: 'buy', quantity: '1', unitPrice: 100000, date: '2025-01-01' }),
+      makeTrade({ id: '2', symbol: 'ETH', side: 'buy', quantity: '2', unitPrice: 50000, date: '2025-01-01' }),
+    ];
+
+    const summary = calculatePortfolio(trades, { BTC: 0, ETH: -100 });
+    for (const pos of summary.positions) {
+      expect(pos.marketPrice).toBeNull();
+      expect(pos.currentValue).toBeNull();
+      expect(pos.unrealizedPnL).toBeNull();
+    }
+    expect(summary.totalCurrentValue).toBeNull();
+    expect(summary.totalUnrealizedPnL).toBeNull();
+  });
+
+  it('ignores trades with NaN or negative unitPrice so totals are not poisoned', () => {
+    const trades: AssetTrade[] = [
+      makeTrade({ id: '1', symbol: 'USD', side: 'buy', quantity: '10', unitPrice: 3500, date: '2025-01-01' }),
+      makeTrade({ id: '2', symbol: 'USD', side: 'buy', quantity: '5', unitPrice: Number.NaN, date: '2025-01-02' }),
+      makeTrade({ id: '3', symbol: 'USD', side: 'buy', quantity: '5', unitPrice: -1000, date: '2025-01-03' }),
+    ];
+
+    const summary = calculatePortfolio(trades, { USD: 4000 });
+    const pos = summary.positions[0]!;
+    expect(pos.quantity).toBe(10);
+    expect(pos.totalCost).toBe(35000);
+    expect(pos.currentValue).toBe(40000);
+    expect(pos.unrealizedPnL).toBe(5000);
+    expect(summary.totalCost).toBe(35000);
+    expect(summary.totalCurrentValue).toBe(40000);
+    expect(summary.totalUnrealizedPnL).toBe(5000);
+  });
 });

@@ -116,10 +116,12 @@ describe('getDueOccurrences', () => {
       amount: 5000000,
       startDate: '2025-01-01',
       dayOfMonth: 1,
+      cashback: { type: 'percent', value: 10 },
     });
     const salaryOcc = getDueOccurrences(incomeRule, '2025-02-01');
     expect(salaryOcc).toHaveLength(2);
     expect(salaryOcc[0]).toMatchObject({ ruleId: 'salary', grossAmount: 5000000, cashbackAmount: 0, netAmount: 5000000 });
+    expect(salaryOcc[1]).toMatchObject({ ruleId: 'salary', grossAmount: 5000000, cashbackAmount: 0, netAmount: 5000000 });
   });
 
   it('throws RangeError on invalid lastPostedPeriod', () => {

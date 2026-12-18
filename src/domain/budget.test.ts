@@ -124,4 +124,37 @@ describe('evaluateBudgets', () => {
       status: 'exceeded',
     });
   });
+
+  it('excludes asset trade transactions (assetTradeId) from budget spending', () => {
+    const budgets: Budget[] = [
+      { id: 'b-general', period: 'monthly', limit: 100000 },
+      { id: 'b-inv', period: 'monthly', categoryId: 'invest', limit: 50000 },
+    ];
+
+    const txs: Transaction[] = [
+      makeTx({ id: '1', type: 'expense', amount: 20000, date: '2025-05-05', accountId: 'a1', categoryId: 'invest' }),
+      makeTx({
+        id: '2',
+        type: 'expense',
+        amount: 45000,
+        date: '2025-05-10',
+        accountId: 'a1',
+        categoryId: 'invest',
+        assetTradeId: 'trade-1',
+      }),
+      makeTx({
+        id: '3',
+        type: 'income',
+        amount: 60000,
+        date: '2025-05-15',
+        accountId: 'a1',
+        categoryId: 'invest',
+        assetTradeId: 'trade-2',
+      }),
+    ];
+
+    const res = evaluateBudgets(budgets, txs, '2025-05');
+    expect(res[0]).toMatchObject({ spent: 20000, remaining: 80000, ratio: 0.2, status: 'ok' });
+    expect(res[1]).toMatchObject({ spent: 20000, remaining: 30000, ratio: 0.4, status: 'ok' });
+  });
 });

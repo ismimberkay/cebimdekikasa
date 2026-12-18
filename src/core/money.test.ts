@@ -63,11 +63,12 @@ describe('parseTRAmount', () => {
 describe('toKurus and fromKurus', () => {
   it('converts between TL and kurus with rounding', () => {
     expect(toKurus(19.99)).toBe(1999);
+    expect(toKurus(1.005)).toBe(101);
+    expect(toKurus(-0.005)).toBe(-1);
     expect(toKurus(10.005)).toBe(1001);
     expect(toKurus(10.004)).toBe(1000);
     expect(toKurus(-25.5)).toBe(-2550);
-    expect(toKurus(-0)).toBe(0);
-    expect(Object.is(toKurus(-0), -0)).toBe(false);
+    expect(Object.is(toKurus(-0), 0)).toBe(true);
     expect(toKurus(Number.NaN)).toBeNaN();
     expect(toKurus(Number.POSITIVE_INFINITY)).toBeNaN();
 
@@ -142,5 +143,7 @@ describe('calculateCashback', () => {
     expect(calculateCashback(1000, { type: 'percent', value: 0 })).toBe(0);
     expect(calculateCashback(1000, { type: 'fixed', value: -50 })).toBe(0);
     expect(calculateCashback(1000, { type: 'percent', value: Number.NaN })).toBe(0);
+    expect(calculateCashback(Number.NaN, { type: 'percent', value: 10 })).toBe(0);
+    expect(calculateCashback(Number.POSITIVE_INFINITY, { type: 'fixed', value: 100 })).toBe(0);
   });
 });
