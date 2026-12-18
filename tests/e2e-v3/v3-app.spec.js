@@ -1067,4 +1067,165 @@ test.describe('Cebimdeki Kasa v3 SPA E2E', () => {
     expect(errors.pageErrors).toEqual([]);
     expect(errors.consoleErrors).toEqual([]);
   });
+
+  test('15. Spotlight Product Tour, Zorunlu Format Maskeleri & Erken Sürüm (Beta) Notu', async ({ page }) => {
+    const errors = attachErrorCollectors(page);
+    await page.route(/coingecko|frankfurter/i, (route) => route.abort());
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(BASE_URL);
+    await completeOnboarding(page, { openingCash: '25.000' });
+
+    const assertSpotlightMatchesTarget = async (targetLocator, label) => {
+      const spotlight = page.locator('.ck-tour-spotlight');
+      const popover = page.locator('.ck-tour-popover[role="dialog"]');
+      await expect(spotlight, `${label}: spotlight visible`).toBeVisible();
+      await expect(popover, `${label}: popover visible`).toBeVisible();
+
+      await expect
+        .poll(
+          async () => {
+            const sBox = await spotlight.boundingBox();
+            const tBox = await targetLocator.boundingBox();
+            if (!sBox || !tBox) return false;
+            const tol = 24;
+            return (
+              Math.abs(sBox.x - (tBox.x - 8)) <= tol &&
+              Math.abs(sBox.y - (tBox.y - 8)) <= tol &&
+              Math.abs(sBox.width - (tBox.width + 16)) <= tol * 2 &&
+              Math.abs(sBox.height - (tBox.height + 16)) <= tol * 2
+            );
+          },
+          { message: `${label}: spotlight rect should align with target`, timeout: 5000 },
+        )
+        .toBe(true);
+
+      const pBox = await popover.boundingBox();
+      expect(pBox, `${label}: popover boundingBox`).not.toBeNull();
+      const vp = page.viewportSize();
+      expect(pBox.x, `${label}: popover left inside viewport`).toBeGreaterThanOrEqual(0);
+      expect(pBox.y, `${label}: popover top inside viewport`).toBeGreaterThanOrEqual(0);
+      expect(pBox.x + pBox.width, `${label}: popover right inside viewport`).toBeLessThanOrEqual(vp.width);
+      expect(pBox.y + pBox.height, `${label}: popover bottom inside viewport`).toBeLessThanOrEqual(vp.height);
+    };
+
+    const inviteBanner = page.getByRole('region', { name: 'Uygulama turu daveti' });
+    await expect(inviteBanner).toBeVisible();
+    await inviteBanner.getByRole('button', { name: 'Tura Başla' }).click();
+
+    const tourPopover = page.locator('.ck-tour-popover[role="dialog"]');
+    await expect(tourPopover).toBeVisible();
+    await expect(tourPopover).toContainText('Adım 1 / 8');
+    await assertSpotlightMatchesTarget(page.locator('[data-tour="dashboard-stats"]'), 'Adım 1 (dashboard-stats)');
+
+    await tourPopover.getByRole('button', { name: 'İleri' }).click();
+    await expect(tourPopover).toContainText('Adım 2 / 8');
+    await assertSpotlightMatchesTarget(page.locator('[data-tour="quick-expense"]'), 'Adım 2 (quick-expense)');
+
+    await tourPopover.getByRole('button', { name: 'İleri' }).click();
+    await expect(tourPopover).toContainText('Adım 3 / 8');
+    await tourPopover.getByRole('button', { name: 'İleri' }).click();
+    await expect(tourPopover).toContainText('Adım 4 / 8');
+
+    await tourPopover.getByRole('button', { name: 'Detaylı Özelliklere Geç' }).click();
+    await expect(tourPopover).toContainText('Bölüm 2 · Detaylar');
+    await expect(tourPopover).toContainText('Adım 5 / 8');
+    await expect(page).toHaveURL(/#\/accounts$/);
+    await expect(page.locator('h1.ck-page-title')).toHaveText('Hesaplar ve Kartlar');
+    await assertSpotlightMatchesTarget(
+      page.locator('.ck-sidebar [data-tour="nav-accounts"]'),
+      'Adım 5 (nav-accounts)',
+    );
+
+    await tourPopover.getByRole('button', { name: 'İleri' }).click();
+    await expect(tourPopover).toContainText('Adım 6 / 8');
+    await tourPopover.getByRole('button', { name: 'İleri' }).click();
+    await expect(tourPopover).toContainText('Adım 7 / 8');
+    await tourPopover.getByRole('button', { name: 'İleri' }).click();
+    await expect(tourPopover).toContainText('Adım 8 / 8');
+
+    await tourPopover.getByRole('button', { name: 'Rehber & SSS Sayfasına Git' }).click();
+    await expect(tourPopover).toBeHidden();
+    await expect(page).toHaveURL(/#\/guide$/);
+    await expect(page.locator('h1.ck-page-title')).toHaveText('Rehber & SSS');
+
+    await navigateSidebar(page, 'Hesaplar');
+    await page.getByRole('button', { name: 'Kredi Kartı Ekle' }).click();
+    const cardModal = page.getByRole('dialog');
+    await expect(cardModal).toBeVisible();
+
+    await cardModal.getByLabel('Hesap Adı').fill('Maske Test Kart');
+    await cardModal.getByLabel('Kart Limiti').fill('30000');
+    await cardModal.getByLabel('Hesap Kesim Günü (1–31)').fill('15');
+    await cardModal.getByLabel('Son Ödeme (+Gün)').fill('10');
+
+    const expiryInput = cardModal.getByLabel('Son Kullanma (AA/YY)');
+    await expiryInput.click();
+    await expiryInput.pressSequentially('1111');
+    await expect(expiryInput).toHaveValue('11/11');
+
+    await expiryInput.fill('');
+    await expiryInput.pressSequentially('1329');
+    await expect(expiryInput).toHaveValue('13/29');
+
+    const last4Input = cardModal.getByLabel('Son 4 Hane (Opsiyonel)');
+    await last4Input.click();
+    await last4Input.pressSequentially('ab12');
+    await expect(last4Input).toHaveValue('12');
+
+    await cardModal.getByRole('button', { name: 'Oluştur' }).click();
+    await expect(cardModal).toBeVisible();
+    await expect(cardModal).toContainText('Son kullanma AA/YY biçiminde ve geçerli ay (01–12) olmalıdır.');
+    await expect(cardModal).toContainText('Son 4 hane tam 4 rakam olmalıdır.');
+
+    await expiryInput.fill('');
+    await expiryInput.pressSequentially('0829');
+    await expect(expiryInput).toHaveValue('08/29');
+
+    await last4Input.fill('');
+    await last4Input.pressSequentially('4321');
+    await expect(last4Input).toHaveValue('4321');
+
+    await cardModal.getByRole('button', { name: 'Oluştur' }).click();
+    await expect(cardModal).toBeHidden();
+    await expect(page.locator('button.ck-cc-scene')).toContainText('•••• •••• •••• 4321');
+
+    await page.keyboard.press('n');
+    const txModal = page.getByRole('dialog');
+    await expect(txModal).toBeVisible();
+    const moneyInput = txModal.getByLabel('Tutar');
+    await moneyInput.click();
+    await moneyInput.pressSequentially('abc12,345');
+    await expect(moneyInput).toHaveValue('12,34');
+    await txModal.getByRole('button', { name: 'Vazgeç' }).click();
+    await expect(txModal).toBeHidden();
+
+    await navigateSidebar(page, 'Birikimler');
+    await page.getByRole('button', { name: 'Alım / Satım Ekle' }).click();
+    const tradeModal = page.getByRole('dialog');
+    await expect(tradeModal).toBeVisible();
+    const qtyInput = tradeModal.getByLabel('Miktar');
+    await qtyInput.click();
+    await qtyInput.pressSequentially('abc0,123456789');
+    await expect(qtyInput).toHaveValue('0.12345678');
+    await tradeModal.getByRole('button', { name: 'Vazgeç' }).click();
+    await expect(tradeModal).toBeHidden();
+
+    const desktopBetaNote = page.locator('.ck-beta-note--sidebar');
+    await expect(desktopBetaNote).toBeVisible();
+    await expect(desktopBetaNote).toContainText('Erken Sürüm (Beta)');
+    const desktopOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(desktopOverflow, 'Desktop overflow with beta note').toBeLessThanOrEqual(0);
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(`${BASE_URL}#/dashboard`);
+    const mobileBetaNote = page.locator('.ck-beta-note--mobile');
+    await expect(mobileBetaNote).toBeVisible();
+    await expect(mobileBetaNote).toContainText('Erken Sürüm (Beta)');
+    const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(mobileOverflow, 'Mobile overflow with beta note').toBeLessThanOrEqual(0);
+
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
 });
