@@ -48,6 +48,7 @@ interface PopoverPosition {
   left: number;
   placement: PopoverPlacement;
   arrowOffset: number;
+  maxHeight?: number;
 }
 
 const SPOTLIGHT_PAD = 8;
@@ -238,6 +239,33 @@ function computePopoverPosition(
   }
 
   const preferBottom = spaceBottom >= spaceTop;
+  const bestVerticalSpace = Math.floor(preferBottom ? spaceBottom : spaceTop);
+  if (bestVerticalSpace >= 220) {
+    const clampedH = Math.min(safeH, bestVerticalSpace);
+    const left = clamp(
+      Math.round(sCenterX - safeW / 2),
+      VIEWPORT_MARGIN,
+      vw - safeW - VIEWPORT_MARGIN,
+    );
+    const arrowOffset = clamp(Math.round(sCenterX - left), 24, safeW - 24);
+    if (preferBottom) {
+      return {
+        top: Math.round(sBottom + POPOVER_GAP),
+        left,
+        placement: 'bottom',
+        arrowOffset,
+        maxHeight: clampedH,
+      };
+    }
+    return {
+      top: Math.max(VIEWPORT_MARGIN, Math.round(sTop - POPOVER_GAP - clampedH)),
+      left,
+      placement: 'top',
+      arrowOffset,
+      maxHeight: clampedH,
+    };
+  }
+
   const fallbackTop = preferBottom
     ? clamp(Math.round(sBottom + POPOVER_GAP), VIEWPORT_MARGIN, vh - safeH - VIEWPORT_MARGIN)
     : clamp(
@@ -490,6 +518,9 @@ export function ProductTourModal({
         style={{
           top: `${popoverPos.top}px`,
           left: `${popoverPos.left}px`,
+          ...(popoverPos.maxHeight !== undefined
+            ? { maxHeight: `${popoverPos.maxHeight}px` }
+            : {}),
         }}
       >
         {arrowStyle && (

@@ -176,8 +176,12 @@ export function SavingsPage() {
 
   const handleSaveTrade = async () => {
     const errs: TradeFormErrors = {};
-    const normalizedQty = quantity.trim().replace(',', '.');
-    const numericQty = Number(normalizedQty);
+    const rawQty = quantity.trim().replace(',', '.');
+    const numericQty = Number(rawQty);
+    const normalizedQty =
+      rawQty.length > 0 && Number.isFinite(numericQty) && numericQty > 0
+        ? formatExactQty(numericQty)
+        : '';
 
     if (!normalizedQty || !Number.isFinite(numericQty) || numericQty <= 0) {
       errs.quantity = 'Geçerli bir pozitif miktar girin.';
