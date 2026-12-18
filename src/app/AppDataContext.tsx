@@ -42,6 +42,7 @@ import { fetchMarketPrices } from '../services/marketPrices';
 import type { MarketPricesRecord } from '../services/marketPrices';
 
 export const ONBOARDING_META_KEY = 'onboardingDone';
+export const TOUR_DISMISSED_META_KEY = 'tourDismissed';
 
 export function getTodayISO(): ISODate {
   const now = new Date();
@@ -62,6 +63,7 @@ export interface AppDataContextValue {
   marketPricesFetchedAt: number | null;
   marketPricesLoading: boolean;
   onboardingDone: boolean;
+  tourDismissed: boolean;
   loading: boolean;
   error: string | null;
   retry: () => Promise<void>;
@@ -69,6 +71,7 @@ export interface AppDataContextValue {
   refreshMarketPrices: (forceRefresh?: boolean) => Promise<void>;
   updateAppSettings: (patch: UpdateSettingsPatch) => Promise<void>;
   markOnboardingDone: () => Promise<void>;
+  dismissTour: () => Promise<void>;
 }
 
 const EMPTY_MARKET_PRICES: MarketPricesRecord = {
@@ -93,6 +96,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [marketPricesFetchedAt, setMarketPricesFetchedAt] = useState<number | null>(null);
   const [marketPricesLoading, setMarketPricesLoading] = useState(false);
   const [onboardingDone, setOnboardingDone] = useState(true);
+  const [tourDismissed, setTourDismissed] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
@@ -108,6 +112,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       allBudgets,
       loadedSettings,
       onboardingMeta,
+      tourMeta,
     ] = await Promise.all([
       listAccounts(db, { includeArchived: true }),
       listCategories(db),
@@ -118,6 +123,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       listBudgets(db),
       getSettings(db),
       db.meta.get(ONBOARDING_META_KEY),
+      db.meta.get(TOUR_DISMISSED_META_KEY),
     ]);
 
     if (!mountedRef.current) {
@@ -133,6 +139,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     setBudgets(allBudgets);
     setSettings(loadedSettings);
     setOnboardingDone(Boolean(onboardingMeta?.value));
+    setTourDismissed(Boolean(tourMeta?.value));
   }, []);
 
   const refreshMarketPrices = useCallback(async (forceRefresh = false) => {
@@ -228,6 +235,24 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const dismissTour = useCallback(async () => {
+    if (mountedRef.current) {
+      setTourDismissed(true);
+    }
+    if (typeof indexedDB === 'undefined') {
+      return;
+    }
+    try {
+      await db.meta.put({
+        key: TOUR_DISMISSED_META_KEY,
+        value: true,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch {
+      return;
+    }
+  }, []);
+
   const activeAccounts = useMemo(
     () => accounts.filter((acc) => acc.archived !== true),
     [accounts],
@@ -248,6 +273,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       marketPricesFetchedAt,
       marketPricesLoading,
       onboardingDone,
+      tourDismissed,
       loading,
       error,
       retry: bootstrap,
@@ -255,6 +281,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       refreshMarketPrices,
       updateAppSettings,
       markOnboardingDone,
+      dismissTour,
     }),
     [
       accounts,
@@ -270,6 +297,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       marketPricesFetchedAt,
       marketPricesLoading,
       onboardingDone,
+      tourDismissed,
       loading,
       error,
       bootstrap,
@@ -277,6 +305,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       refreshMarketPrices,
       updateAppSettings,
       markOnboardingDone,
+      dismissTour,
     ],
   );
 

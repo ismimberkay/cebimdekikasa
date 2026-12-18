@@ -63,6 +63,7 @@ Built with Vite, React, TypeScript, Dexie (IndexedDB), and Zod. Runs smoothly on
 | **Analysis** (`#/analysis`) | 6/12-month cashflow trend SVG bar chart, category breakdown donut (transfers and asset purchases excluded), and month-over-month category comparison table. |
 | **Calendar** (`#/calendar`) | Mon–Sun monthly calendar with daily income/expense totals, card due dates, recurring schedules, and 2025–2030 Turkish public/religious holiday badges. |
 | **Settings** (`#/settings`) | Light / Dark / System theme, independent **Privacy Mode** blur, plain or **AES-256-GCM** encrypted JSON backups, CSV export/import (UTF-8 BOM + formula-injection protection), category manager, and `"SİL"`-confirmed reset. |
+| **Guide & FAQ** (`#/guide`) | Always-accessible quick start, keyboard shortcuts, searchable FAQ accordion, optional 2-stage interactive Product Tour launcher (Basics → Details → Guide), and support links. |
 
 ### Keyboard Shortcuts
 

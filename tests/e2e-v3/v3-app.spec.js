@@ -636,7 +636,7 @@ test.describe('Cebimdeki Kasa v3 SPA E2E', () => {
     await page.goto(BASE_URL);
     await completeOnboarding(page);
 
-    const desktopRoutes = ['Özet', 'İşlemler', 'Hesaplar', 'Bütçeler', 'Düzenli', 'Birikimler', 'Analiz', 'Takvim', 'Ayarlar'];
+    const desktopRoutes = ['Özet', 'İşlemler', 'Hesaplar', 'Bütçeler', 'Düzenli', 'Birikimler', 'Analiz', 'Takvim', 'Ayarlar', 'Rehber & SSS'];
     for (const label of desktopRoutes) {
       await navigateSidebar(page, label);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -655,6 +655,7 @@ test.describe('Cebimdeki Kasa v3 SPA E2E', () => {
       { label: 'Analiz', heading: 'Analiz ve Raporlar' },
       { label: 'Takvim', heading: 'Takvim' },
       { label: 'Ayarlar', heading: 'Ayarlar' },
+      { label: 'Rehber & SSS', heading: 'Rehber & SSS' },
     ];
 
     for (const item of morePages) {
@@ -777,6 +778,124 @@ test.describe('Cebimdeki Kasa v3 SPA E2E', () => {
     await completeOnboarding(page);
 
     expect(cdnRequests).toEqual([]);
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+
+  test('13. Opsiyonel Ürün Turu (2 aşamalı) ve Rehber & SSS erişim, arama, akordeon, destek linkleri', async ({ page }) => {
+    const errors = attachErrorCollectors(page);
+    await page.goto(BASE_URL);
+    await completeOnboarding(page);
+
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    const inviteBanner = page.getByRole('region', { name: 'Uygulama turu daveti' });
+    await expect(inviteBanner).toBeVisible();
+    await expect(inviteBanner.getByRole('button', { name: 'Tura Başla' })).toBeVisible();
+    await expect(inviteBanner.getByRole('button', { name: 'Şimdi değil' })).toBeVisible();
+
+    await inviteBanner.getByRole('button', { name: 'Tura Başla' }).click();
+    const tourModal = page.getByRole('dialog');
+    await expect(tourModal).toBeVisible();
+    await expect(tourModal).toContainText('Cebimdeki Kasa Turu');
+    await expect(tourModal).toContainText('Bölüm 1 · Temel');
+    await expect(tourModal).toContainText('Adım 1 / 8');
+
+    await tourModal.getByRole('button', { name: 'İleri' }).click();
+    await expect(tourModal).toContainText('Adım 2 / 8');
+    await tourModal.getByRole('button', { name: 'İleri' }).click();
+    await expect(tourModal).toContainText('Adım 3 / 8');
+    await tourModal.getByRole('button', { name: 'İleri' }).click();
+    await expect(tourModal).toContainText('Adım 4 / 8');
+    await expect(tourModal).toContainText('Bölüm 1 (Temel Kullanım) tamamlandı!');
+    await expect(tourModal.getByRole('button', { name: 'Temel Bilgiler Yeterli, Bitir' })).toBeVisible();
+
+    await tourModal.getByRole('button', { name: 'Detaylı Özelliklere Geç' }).click();
+    await expect(tourModal).toContainText('Bölüm 2 · Detaylar');
+    await expect(tourModal).toContainText('Adım 5 / 8');
+
+    await tourModal.getByRole('button', { name: 'İleri' }).click();
+    await expect(tourModal).toContainText('Adım 6 / 8');
+    await tourModal.getByRole('button', { name: 'İleri' }).click();
+    await expect(tourModal).toContainText('Adım 7 / 8');
+    await tourModal.getByRole('button', { name: 'İleri' }).click();
+    await expect(tourModal).toContainText('Adım 8 / 8');
+
+    await tourModal.getByRole('button', { name: 'Rehber & SSS Sayfasına Git' }).click();
+    await expect(tourModal).toBeHidden();
+    await expect(page).toHaveURL(/#\/guide$/);
+    await expect(page.locator('h1.ck-page-title')).toHaveText('Rehber & SSS');
+
+    await navigateSidebar(page, 'Özet');
+    await expect(page.locator('h1.ck-page-title')).toHaveText('Genel Bakış');
+    await expect(inviteBanner).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.locator('h1.ck-page-title')).toHaveText('Genel Bakış');
+    await expect(inviteBanner).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await navigateSidebar(page, 'Rehber & SSS');
+    await expect(page).toHaveURL(/#\/guide$/);
+    await expect(page.locator('h1.ck-page-title')).toHaveText('Rehber & SSS');
+
+    const faqSearch = page.getByLabel('SSS içinde ara');
+    await faqSearch.fill('CVC');
+    const faqTriggers = page.locator('.ck-faq-trigger');
+    await expect(faqTriggers).toHaveCount(1);
+    const cvcTrigger = faqTriggers.first();
+    await expect(cvcTrigger).toContainText('CVC / CVV');
+    await expect(cvcTrigger).toHaveAttribute('aria-expanded', 'false');
+
+    await cvcTrigger.click();
+    await expect(cvcTrigger).toHaveAttribute('aria-expanded', 'true');
+    const panelId = await cvcTrigger.getAttribute('aria-controls');
+    expect(panelId).toBeTruthy();
+    await expect(page.locator(`#${panelId}`)).toBeVisible();
+
+    await cvcTrigger.click();
+    await expect(cvcTrigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator(`#${panelId}`)).toBeHidden();
+
+    await faqSearch.fill('');
+    await expect(faqTriggers).toHaveCount(11);
+
+    const guideMailLink = page.locator('a[href^="mailto:berkaymanci@gmail.com"]');
+    await expect(guideMailLink).toBeVisible();
+
+    await page.getByRole('button', { name: 'Uygulama Turunu Başlat' }).click();
+    await expect(tourModal).toBeVisible();
+    await expect(tourModal).toContainText('Adım 1 / 8');
+    await tourModal.getByRole('button', { name: 'İleri' }).click();
+    await tourModal.getByRole('button', { name: 'İleri' }).click();
+    await tourModal.getByRole('button', { name: 'İleri' }).click();
+    await expect(tourModal).toContainText('Adım 4 / 8');
+    await tourModal.getByRole('button', { name: 'Temel Bilgiler Yeterli, Bitir' }).click();
+    await expect(tourModal).toBeHidden();
+
+    await page.getByRole('button', { name: 'Uygulama Turunu Başlat' }).click();
+    await expect(tourModal).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(tourModal).toBeHidden();
+
+    await page.getByRole('button', { name: 'Uygulama Turunu Başlat' }).click();
+    await expect(tourModal).toBeVisible();
+    await tourModal.getByRole('button', { name: 'Atla' }).click();
+    await expect(tourModal).toBeHidden();
+
+    await navigateSidebar(page, 'Ayarlar');
+    await expect(page.locator('h1.ck-page-title')).toHaveText('Ayarlar');
+    await expect(page.locator('a[href^="mailto:berkaymanci@gmail.com"]')).toBeVisible();
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.locator('.ck-bottomnav').getByRole('button', { name: 'Daha Fazla' }).click();
+    const moreSheet = page.getByRole('dialog', { name: 'Diğer sayfalar' });
+    await expect(moreSheet).toBeVisible();
+    await moreSheet.getByRole('button', { name: 'Rehber & SSS', exact: true }).click();
+    await expect(moreSheet).toBeHidden();
+    await expect(page).toHaveURL(/#\/guide$/);
+    await expect(page.locator('h1.ck-page-title')).toHaveText('Rehber & SSS');
+
     expect(errors.pageErrors).toEqual([]);
     expect(errors.consoleErrors).toEqual([]);
   });

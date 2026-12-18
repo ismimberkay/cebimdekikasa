@@ -3,10 +3,12 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   CalendarClock,
+  Compass,
   CreditCard,
   Inbox,
   PieChart,
   Wallet,
+  X,
 } from 'lucide-react';
 import { getTodayISO, useAppData } from '../../app/AppDataContext';
 import type { RouteId } from '../../app/router';
@@ -41,6 +43,7 @@ export interface DashboardPageProps {
   onNavigate: (route: RouteId) => void;
   onQuickAdd: () => void;
   onEditTransaction: (tx: Transaction) => void;
+  onStartTour?: () => void;
 }
 
 const MONTH_SHORT_TR = [
@@ -71,6 +74,7 @@ export function DashboardPage({
   onNavigate,
   onQuickAdd,
   onEditTransaction,
+  onStartTour,
 }: DashboardPageProps) {
   const {
     accounts,
@@ -80,6 +84,10 @@ export function DashboardPage({
     assetTrades,
     budgets,
     marketPrices,
+    loading,
+    onboardingDone,
+    tourDismissed,
+    dismissTour,
   } = useAppData();
 
   const today = useMemo(() => getTodayISO(), []);
@@ -265,6 +273,40 @@ export function DashboardPage({
           Yeni İşlem
         </Button>
       </div>
+
+      {!loading && onboardingDone && !tourDismissed && onStartTour && (
+        <div className="ck-tour-banner" role="region" aria-label="Uygulama turu daveti">
+          <div className="ck-tour-banner__main">
+            <span className="ck-tour-banner__icon" aria-hidden="true">
+              <Compass size={18} />
+            </span>
+            <div className="ck-tour-banner__text">
+              <strong className="ck-tour-banner__title">
+                Yeni misiniz? Uygulamayı 1 dakikada keşfedin.
+              </strong>
+              <span className="ck-tour-banner__desc">
+                İki aşamalı kısa tur ile temel işlemleri ve ileri özellikleri hızlıca görün.
+              </span>
+            </div>
+          </div>
+          <div className="ck-tour-banner__actions">
+            <Button variant="primary" size="sm" onClick={onStartTour}>
+              Tura Başla
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => void dismissTour()}>
+              Şimdi değil
+            </Button>
+            <button
+              type="button"
+              className="ck-icon-btn"
+              aria-label="Tur davetini kapat"
+              onClick={() => void dismissTour()}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="ck-grid-stats">
         <StatCard

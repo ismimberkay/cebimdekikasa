@@ -9,7 +9,8 @@ export type RouteId =
   | 'savings'
   | 'analysis'
   | 'calendar'
-  | 'settings';
+  | 'settings'
+  | 'guide';
 
 export const VALID_ROUTES: readonly RouteId[] = [
   'dashboard',
@@ -21,6 +22,7 @@ export const VALID_ROUTES: readonly RouteId[] = [
   'analysis',
   'calendar',
   'settings',
+  'guide',
 ];
 
 const ROUTE_SET: ReadonlySet<string> = new Set(VALID_ROUTES);
