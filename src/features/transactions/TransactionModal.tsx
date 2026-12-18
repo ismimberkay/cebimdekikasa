@@ -1,21 +1,25 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Check, Plus, X } from 'lucide-react';
 import { getTodayISO, useAppData } from '../../app/AppDataContext';
 import { isValidISODate } from '../../core/dates';
 import { formatTRY } from '../../core/money';
 import type { Money, Transaction, TransactionType } from '../../core/types';
 import { db } from '../../data/db';
 import {
+  createCategory,
   createInstallments,
   createTransaction,
   updateTransaction,
 } from '../../data/repositories';
 import { Button, DateInput, Input, Modal, MoneyInput, Select, Tabs, useToast } from '../../ui';
+import { getPayeeSuggestions } from './payeeSuggestions';
 
 export interface TransactionModalProps {
   open: boolean;
   onClose: () => void;
   editingTransaction?: Transaction | null;
   defaultType?: TransactionType;
+  defaultAccountId?: string;
 }
 
 const TYPE_TABS = [
@@ -37,9 +41,11 @@ export function TransactionModal({
   onClose,
   editingTransaction = null,
   defaultType = 'expense',
+  defaultAccountId,
 }: TransactionModalProps) {
-  const { accounts, activeAccounts, categories, refresh } = useAppData();
+  const { accounts, activeAccounts, categories, transactions, refresh } = useAppData();
   const { showToast } = useToast();
+  const payeeListId = useId();
 
   const [type, setType] = useState<TransactionType>(defaultType);
   const [amount, setAmount] = useState<Money | null>(null);
@@ -52,6 +58,16 @@ export function TransactionModal({
   const [installmentCount, setInstallmentCount] = useState('1');
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitting, setSubmitting] = useState(false);
+
+  const [addingCat, setAddingCat] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatError, setNewCatError] = useState<string | undefined>(undefined);
+  const [savingCat, setSavingCat] = useState(false);
+
+  const prevOpenRef = useRef(false);
+  const prevEditIdRef = useRef<string | null>(null);
+
+  const payeeSuggestions = useMemo(() => getPayeeSuggestions(transactions), [transactions]);
 
   const selectableAccounts = useMemo(() => {
     const list = [...activeAccounts];
@@ -74,10 +90,26 @@ export function TransactionModal({
   );
 
   useEffect(() => {
+    const currentEditId = editingTransaction?.id ?? null;
     if (!open) {
+      prevOpenRef.current = false;
+      prevEditIdRef.current = null;
       return;
     }
+    const justOpened = !prevOpenRef.current;
+    const editTargetChanged = currentEditId !== prevEditIdRef.current;
+    prevOpenRef.current = true;
+    prevEditIdRef.current = currentEditId;
+
+    if (!justOpened && !editTargetChanged) {
+      return;
+    }
+
     setErrors({});
+    setAddingCat(false);
+    setNewCatName('');
+    setNewCatError(undefined);
+
     if (editingTransaction) {
       setType(editingTransaction.type);
       setAmount(editingTransaction.amount);
@@ -89,14 +121,18 @@ export function TransactionModal({
       setNote(editingTransaction.note ?? '');
       setInstallmentCount('1');
     } else {
-      const firstAccount = activeAccounts[0]?.id ?? '';
-      const secondAccount = activeAccounts[1]?.id ?? '';
+      const preferredAccount =
+        defaultAccountId && activeAccounts.some((acc) => acc.id === defaultAccountId)
+          ? defaultAccountId
+          : (activeAccounts[0]?.id ?? '');
+      const secondAccount =
+        activeAccounts.find((acc) => acc.id !== preferredAccount)?.id ?? '';
       const defaultCat = categories.find(
         (c) => c.kind === (defaultType === 'income' ? 'income' : 'expense'),
       )?.id;
       setType(defaultType);
       setAmount(null);
-      setAccountId(firstAccount);
+      setAccountId(preferredAccount);
       setToAccountId(secondAccount);
       setCategoryId(defaultType === 'transfer' ? '' : (defaultCat ?? ''));
       setDate(getTodayISO());
@@ -104,7 +140,39 @@ export function TransactionModal({
       setNote('');
       setInstallmentCount('1');
     }
-  }, [open, editingTransaction, defaultType, activeAccounts, categories]);
+  }, [open, editingTransaction, defaultType, defaultAccountId, activeAccounts, categories]);
+
+  const handleQuickAddCategory = async () => {
+    const trimmed = newCatName.trim();
+    if (trimmed.length === 0) {
+      setNewCatError('Kategori adı girin.');
+      return;
+    }
+    setNewCatError(undefined);
+    setSavingCat(true);
+    try {
+      const kind = type === 'income' ? 'income' : 'expense';
+      const created = await createCategory(db, {
+        name: trimmed,
+        kind,
+        color: kind === 'income' ? '#10B981' : '#3B82F6',
+        icon: 'tag',
+      });
+      await refresh();
+      setCategoryId(created.id);
+      setNewCatName('');
+      setAddingCat(false);
+      showToast({ message: `"${created.name}" kategorisi eklendi.`, tone: 'success' });
+    } catch (err) {
+      setNewCatError(
+        err instanceof Error && err.message.includes('already exists')
+          ? 'Bu kategori zaten mevcut.'
+          : 'Kategori eklenemedi.',
+      );
+    } finally {
+      setSavingCat(false);
+    }
+  };
 
   const selectedAccount = useMemo(
     () => selectableAccounts.find((a) => a.id === accountId),
@@ -120,6 +188,9 @@ export function TransactionModal({
     setErrors({});
     if (nextType === 'transfer') {
       setCategoryId('');
+      setAddingCat(false);
+      setNewCatName('');
+      setNewCatError(undefined);
       if (!toAccountId || toAccountId === accountId) {
         const other = selectableAccounts.find((a) => a.id !== accountId);
         setToAccountId(other?.id ?? '');
@@ -290,15 +361,84 @@ export function TransactionModal({
               required
             />
           ) : (
-            <Select
-              label="Kategori"
-              options={categoryOptions}
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              placeholder="Kategori seçin"
-            />
+            <div className="ck-cat-select-row">
+              <Select
+                label="Kategori"
+                options={categoryOptions}
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                placeholder="Kategori seçin"
+              />
+              <button
+                type="button"
+                className="ck-cat-add-trigger"
+                aria-label="Yeni kategori ekle"
+                aria-expanded={addingCat}
+                title="Yeni kategori ekle"
+                onClick={() => {
+                  setAddingCat((prev) => !prev);
+                  setNewCatError(undefined);
+                }}
+              >
+                <Plus size={16} aria-hidden="true" />
+              </button>
+            </div>
           )}
         </div>
+
+        {type !== 'transfer' && addingCat && (
+          <div className="ck-inline-cat-add">
+            <div className="ck-inline-cat-add__row">
+              <input
+                type="text"
+                className="ck-field__control"
+                aria-label="Yeni kategori adı"
+                placeholder="Örn. Kahve"
+                value={newCatName}
+                onChange={(e) => {
+                  setNewCatName(e.target.value);
+                  if (newCatError) {
+                    setNewCatError(undefined);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleQuickAddCategory();
+                  } else if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    setAddingCat(false);
+                  }
+                }}
+              />
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={savingCat}
+                onClick={() => void handleQuickAddCategory()}
+              >
+                <Check size={14} aria-hidden="true" />
+                <span>Ekle</span>
+              </Button>
+              <button
+                type="button"
+                className="ck-icon-btn"
+                aria-label="Kategori eklemeyi kapat"
+                onClick={() => {
+                  setAddingCat(false);
+                  setNewCatError(undefined);
+                }}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            {newCatError && (
+              <span className="ck-field__error" role="alert">
+                {newCatError}
+              </span>
+            )}
+          </div>
+        )}
 
         <div className="ck-form-grid ck-form-grid--2">
           <DateInput
@@ -326,8 +466,14 @@ export function TransactionModal({
           label="Yer / Kişi"
           placeholder={type === 'transfer' ? 'Örn. Kart Borç Ödemesi' : 'Örn. Migros'}
           value={payee}
+          list={payeeListId}
           onChange={(e) => setPayee(e.target.value)}
         />
+        <datalist id={payeeListId}>
+          {payeeSuggestions.map((item) => (
+            <option key={item} value={item} />
+          ))}
+        </datalist>
 
         <Input
           label="Açıklama / Not"

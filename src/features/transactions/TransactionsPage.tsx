@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import type { RefObject } from 'react';
-import { Inbox, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { ClipboardCopy, Inbox, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useAppData } from '../../app/AppDataContext';
 import { compareISODate, isValidISODate } from '../../core/dates';
 import { formatTRY } from '../../core/money';
 import type { Money, Transaction, TransactionType } from '../../core/types';
+import { exportTransactionsTSV } from '../../data/backup';
+import { copyTextToClipboard } from '../../data/clipboard';
 import { db } from '../../data/db';
 import {
   hardDeleteTransaction,
@@ -167,6 +169,23 @@ export function TransactionsPage({
     showToast({ message: 'İşlem kalıcı olarak silindi.', tone: 'danger' });
   };
 
+  const handleCopySheetsTsv = async () => {
+    const source = viewTab === 'active' ? filteredActive : transactions;
+    const tsv = exportTransactionsTSV(source, accounts, categories);
+    const ok = await copyTextToClipboard(tsv);
+    if (ok) {
+      showToast({
+        message: `Google Sheets'e yapıştırmak için panoya kopyalandı (${source.length} işlem).`,
+        tone: 'success',
+      });
+    } else {
+      showToast({
+        message: 'Panoya kopyalama başarısız oldu.',
+        tone: 'danger',
+      });
+    }
+  };
+
   const viewTabs = [
     { id: 'active', label: 'Aktif İşlemler', badge: transactions.length },
     { id: 'trash', label: 'Çöp Kutusu', badge: deletedTransactions.length },
@@ -202,6 +221,10 @@ export function TransactionsPage({
             activeId={viewTab}
             onChange={(id) => setViewTab(id as 'active' | 'trash')}
           />
+          <Button variant="secondary" size="sm" onClick={() => void handleCopySheetsTsv()}>
+            <ClipboardCopy size={15} aria-hidden="true" />
+            <span>Google Sheets&apos;e Kopyala</span>
+          </Button>
           <Button variant="primary" size="sm" onClick={onQuickAdd}>
             Yeni İşlem
           </Button>

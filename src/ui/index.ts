@@ -45,3 +45,6 @@ export type { BarChartDatum, BarChartProps } from './charts/BarChart';
 
 export { DonutChart } from './charts/DonutChart';
 export type { DonutChartProps, DonutSlice } from './charts/DonutChart';
+
+export { LineChart } from './charts/LineChart';
+export type { LineChartPoint, LineChartProps } from './charts/LineChart';

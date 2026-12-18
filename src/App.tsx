@@ -35,7 +35,13 @@ import type { BackupBadgeInfo, NavItem } from './ui';
 const NAV_ITEMS: ReadonlyArray<NavItem> = [
   { id: 'dashboard', label: 'Özet', icon: <LayoutDashboard size={18} /> },
   { id: 'transactions', label: 'İşlemler', icon: <ArrowLeftRight size={18} /> },
-  { id: 'accounts', label: 'Hesaplar', icon: <CreditCard size={18} /> },
+  {
+    id: 'accounts',
+    label: 'Hesaplar & Kartlar',
+    shortLabel: 'Hesaplar',
+    ariaLabel: 'Hesaplar',
+    icon: <CreditCard size={18} />,
+  },
   { id: 'budgets', label: 'Bütçeler', icon: <Target size={18} />, mobileVisible: false },
   { id: 'recurring', label: 'Düzenli', icon: <CalendarClock size={18} />, mobileVisible: false },
   { id: 'savings', label: 'Birikimler', icon: <PiggyBank size={18} />, mobileVisible: false },
@@ -80,6 +86,7 @@ function AppContent() {
   const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(() => getSystemTheme());
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [defaultTxAccountId, setDefaultTxAccountId] = useState<string | undefined>(undefined);
   const [tourOpen, setTourOpen] = useState(false);
   const [tourInitialStep, setTourInitialStep] = useState(0);
   const [pendingSearchFocus, setPendingSearchFocus] = useState(false);
@@ -133,6 +140,7 @@ function AppContent() {
       if (event.key === 'n' || event.key === 'N') {
         event.preventDefault();
         setEditingTx(null);
+        setDefaultTxAccountId(undefined);
         setTxModalOpen(true);
       } else if (event.key === '/') {
         event.preventDefault();
@@ -163,11 +171,19 @@ function AppContent() {
 
   const openQuickAdd = () => {
     setEditingTx(null);
+    setDefaultTxAccountId(undefined);
+    setTxModalOpen(true);
+  };
+
+  const openQuickAddForCard = (cardAccountId: string) => {
+    setEditingTx(null);
+    setDefaultTxAccountId(cardAccountId);
     setTxModalOpen(true);
   };
 
   const openEditTransaction = (tx: Transaction) => {
     setEditingTx(tx);
+    setDefaultTxAccountId(undefined);
     setTxModalOpen(true);
   };
 
@@ -210,7 +226,7 @@ function AppContent() {
           />
         );
       case 'accounts':
-        return <AccountsPage />;
+        return <AccountsPage onQuickAddForCard={openQuickAddForCard} />;
       case 'budgets':
         return <BudgetsPage />;
       case 'recurring':
@@ -280,8 +296,10 @@ function AppContent() {
         onClose={() => {
           setTxModalOpen(false);
           setEditingTx(null);
+          setDefaultTxAccountId(undefined);
         }}
         editingTransaction={editingTx}
+        defaultAccountId={defaultTxAccountId}
       />
     </AppShell>
   );

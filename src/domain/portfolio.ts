@@ -20,6 +20,13 @@ export interface PortfolioSummary {
   totalUnrealizedPnL: Money | null;
 }
 
+export interface PortfolioHistoryPoint {
+  date: string;
+  label: string;
+  value: Money;
+  isCurrentValue?: boolean;
+}
+
 const QTY_EPSILON = 1e-9;
 
 function parseQuantity(raw: string | number): number {
@@ -169,4 +176,78 @@ export function canSell(
   }
 
   return held + QTY_EPSILON >= sellQty;
+}
+
+function formatShortDateTR(iso: string): string {
+  const parts = iso.split('-');
+  if (parts.length !== 3) {
+    return iso;
+  }
+  return `${parts[2]}.${parts[1]}`;
+}
+
+export function buildPortfolioCostHistory(
+  trades: readonly AssetTrade[],
+  currentMarketValue: Money | null,
+): PortfolioHistoryPoint[] {
+  const sorted = [...trades].sort(compareTrades);
+  const map = new Map<string, { quantity: number; totalCost: Money }>();
+  const points: PortfolioHistoryPoint[] = [];
+
+  for (const trade of sorted) {
+    const qty = parseQuantity(trade.quantity);
+    if (!Number.isFinite(qty) || !Number.isFinite(trade.unitPrice) || trade.unitPrice < 0) {
+      continue;
+    }
+
+    let acc = map.get(trade.symbol);
+    if (!acc) {
+      acc = { quantity: 0, totalCost: 0 };
+      map.set(trade.symbol, acc);
+    }
+
+    if (trade.side === 'buy') {
+      acc.quantity += qty;
+      acc.totalCost += Math.round(qty * trade.unitPrice);
+    } else {
+      const sellQty = Math.min(qty, acc.quantity);
+      const avgCost = acc.quantity > QTY_EPSILON ? acc.totalCost / acc.quantity : 0;
+      const costBasisSold = Math.round(sellQty * avgCost);
+      acc.quantity -= sellQty;
+      if (acc.quantity <= QTY_EPSILON) {
+        acc.quantity = 0;
+        acc.totalCost = 0;
+      } else {
+        acc.totalCost = Math.max(0, acc.totalCost - costBasisSold);
+      }
+    }
+
+    let runningCost = 0;
+    for (const item of map.values()) {
+      runningCost += item.totalCost;
+    }
+
+    const lastPoint = points[points.length - 1];
+    if (lastPoint && lastPoint.date === trade.date) {
+      lastPoint.value = runningCost;
+    } else {
+      points.push({
+        date: trade.date,
+        label: formatShortDateTR(trade.date),
+        value: runningCost,
+      });
+    }
+  }
+
+  const hasOpenPosition = Array.from(map.values()).some((item) => item.quantity > QTY_EPSILON);
+  if (points.length > 0 && hasOpenPosition && currentMarketValue !== null) {
+    points.push({
+      date: 'current',
+      label: 'Güncel',
+      value: currentMarketValue,
+      isCurrentValue: true,
+    });
+  }
+
+  return points;
 }

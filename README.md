@@ -3,7 +3,7 @@
 [![PWA Ready](https://img.shields.io/badge/PWA-Offline%20Ready-2ea44f)](#quick-start)
 [![Storage](https://img.shields.io/badge/Storage-IndexedDB%20Local--Only-0078D4)](#privacy--local-storage)
 [![Version](https://img.shields.io/badge/Version-v3.0.0-blue)](#release-notes)
-[![Tests](https://img.shields.io/badge/Tests-138%20Unit%20%2B%2013%20E2E-2ea44f)](#tech-stack)
+[![Tests](https://img.shields.io/badge/Tests-152%20Unit%20%2B%2015%20E2E-2ea44f)](#tech-stack)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **Live Demo:** [https://ismimberkay.github.io/cebimdekikasa/](https://ismimberkay.github.io/cebimdekikasa/)
