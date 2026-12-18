@@ -1,0 +1,673 @@
+const { test, expect } = require('@playwright/test');
+
+const BASE_URL = process.env.V3_BASE_URL || 'http://127.0.0.1:8774/app.html';
+
+const EXTERNAL_MARKET_NOISE_RE = /coingecko|frankfurter|api\.exchangerate|Failed to fetch|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|net::ERR_/i;
+
+function attachErrorCollectors(page) {
+  const pageErrors = [];
+  const consoleErrors = [];
+
+  page.on('pageerror', (err) => {
+    pageErrors.push(String(err));
+  });
+
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') {
+      const text = msg.text();
+      if (!EXTERNAL_MARKET_NOISE_RE.test(text)) {
+        consoleErrors.push(text);
+      }
+    }
+  });
+
+  return { pageErrors, consoleErrors };
+}
+
+function getCurrentAndPrevMonthDates() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth() + 1;
+  const pad = (n) => String(n).padStart(2, '0');
+  const todayISO = `${y}-${pad(m)}-${pad(now.getDate())}`;
+  const currentMonthMid = `${y}-${pad(m)}-10`;
+
+  const prevDate = new Date(y, m - 2, 10);
+  const prevMonthMid = `${prevDate.getFullYear()}-${pad(prevDate.getMonth() + 1)}-10`;
+
+  return { todayISO, currentMonthMid, prevMonthMid };
+}
+
+async function completeOnboarding(page, { openingCash } = {}) {
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Cebimdeki Kasa'ya Hoş Geldiniz");
+
+  if (openingCash) {
+    await dialog.getByLabel('Başlangıç Nakit Bakiyesi (Opsiyonel)').fill(openingCash);
+    await dialog.getByRole('button', { name: 'Başla' }).click();
+  } else {
+    await dialog.getByRole('button', { name: 'Atla' }).click();
+  }
+
+  await expect(dialog).toBeHidden();
+}
+
+async function navigateSidebar(page, label) {
+  await page.locator('.ck-sidebar__nav').getByRole('button', { name: label, exact: true }).click();
+}
+
+async function addCreditCard(page, { name, limit = '20000', cutoffDay = '15', dueOffsetDays = '10', last4 = '' }) {
+  await navigateSidebar(page, 'Hesaplar');
+  await page.getByRole('button', { name: 'Yeni Hesap' }).click();
+  const modal = page.getByRole('dialog');
+  await expect(modal).toBeVisible();
+  await modal.getByLabel('Hesap Adı').fill(name);
+  await modal.getByLabel('Hesap Türü').selectOption('credit');
+  await modal.getByLabel('Kart Limiti').fill(limit);
+  await modal.getByLabel('Hesap Kesim Günü (1–31)').fill(cutoffDay);
+  await modal.getByLabel('Son Ödeme (+Gün)').fill(dueOffsetDays);
+  if (last4) {
+    await modal.getByLabel('Son 4 Hane (Opsiyonel)').fill(last4);
+  }
+  await modal.getByRole('button', { name: 'Oluştur' }).click();
+  await expect(modal).toBeHidden();
+}
+
+test.describe('Cebimdeki Kasa v3 SPA E2E', () => {
+  test('1a. Temiz başlangıçta Onboarding nakit bakiyesi Dashboard Net Varlıkta görünür', async ({ page }) => {
+    const errors = attachErrorCollectors(page);
+    await page.goto(BASE_URL);
+
+    await completeOnboarding(page, { openingCash: '10.000' });
+
+    const netWorthCard = page.locator('.ck-stat-card', { hasText: 'Net Varlık' });
+    await expect(netWorthCard).toContainText('₺10.000,00');
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+
+  test('1b. v2→v3 Göç: CVC silinir, eski veriler aktarılır ve borç ödemesi analizde çift sayılmaz', async ({ page }) => {
+    const errors = attachErrorCollectors(page);
+    const { todayISO } = getCurrentAndPrevMonthDates();
+
+    await page.addInitScript((isoDate) => {
+      if (localStorage.getItem('__v2_seeded__')) return;
+      localStorage.setItem('__v2_seeded__', '1');
+      localStorage.setItem('exp_data_version', '2');
+      localStorage.setItem(
+        'exp_cards',
+        JSON.stringify([
+          {
+            id: 'card_1',
+            name: 'Axess Kart',
+            limit: 2500000,
+            cutoffDay: 15,
+            dueOffsetDays: 10,
+            brand: 'Mastercard',
+            last4: '5678',
+            cvc: '987',
+            cvv: '987',
+          },
+        ]),
+      );
+      localStorage.setItem(
+        'exp_logs',
+        JSON.stringify([
+          {
+            id: 'exp_1',
+            merchant: 'Migros Harcama',
+            amount: 25000,
+            category: 'Market',
+            method: 'Axess Kart',
+            isoDate,
+            note: 'v2 kart harcaması',
+          },
+          {
+            id: 'exp_2',
+            merchant: 'Axess Kart Borç Ödemesi',
+            amount: 25000,
+            category: 'Borç Ödeme',
+            method: 'Axess Kart',
+            isoDate,
+            isPayment: true,
+          },
+        ]),
+      );
+      localStorage.setItem(
+        'exp_balance_logs',
+        JSON.stringify([
+          {
+            id: 'bal_1',
+            title: 'Başlangıç',
+            amount: 100000,
+            isoDate,
+          },
+        ]),
+      );
+    }, todayISO);
+
+    await page.goto(BASE_URL);
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Eski Sürüm Verisi Bulundu');
+    const importBtn = dialog.getByRole('button', { name: 'Eski Verilerini Aktar' });
+    await expect(importBtn).toBeVisible();
+    await importBtn.click();
+    await expect(dialog).toBeHidden();
+
+    await navigateSidebar(page, 'Hesaplar');
+    await expect(page.locator('.ck-card', { hasText: 'Axess Kart' }).first()).toBeVisible();
+
+    const accountsInDb = await page.evaluate(async () => {
+      return await new Promise((resolve, reject) => {
+        const req = indexedDB.open('cebimdekikasa_v3');
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction('accounts', 'readonly');
+          const store = tx.objectStore('accounts');
+          const getAll = store.getAll();
+          getAll.onsuccess = () => {
+            const rows = getAll.result;
+            db.close();
+            resolve(rows);
+          };
+          getAll.onerror = () => reject(getAll.error);
+        };
+      });
+    });
+
+    const axess = accountsInDb.find((a) => a.name === 'Axess Kart');
+    expect(axess).toBeTruthy();
+    expect(JSON.stringify(axess)).not.toMatch(/cvc|cvv|987/i);
+
+    await navigateSidebar(page, 'İşlemler');
+    await expect(page.locator('.ck-list-item', { hasText: 'Migros Harcama' })).toBeVisible();
+    await expect(page.locator('.ck-list-item', { hasText: '₺250,00' }).first()).toBeVisible();
+
+    await navigateSidebar(page, 'Analiz');
+    const marketRow = page.locator('table.ck-table tbody tr', { hasText: 'Market' });
+    await expect(marketRow).toBeVisible();
+    await expect(marketRow.locator('td').nth(1)).toHaveText('₺250,00');
+    await expect(page.locator('table.ck-table tbody tr')).toHaveCount(1);
+
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+
+  test('2. Birleşik İşlem Ekleme (N kısayolu, + Ekle), TR Tutar, Gelir, Transfer ve 3 Taksit', async ({ page }) => {
+    const errors = attachErrorCollectors(page);
+    await page.goto(BASE_URL);
+    await completeOnboarding(page, { openingCash: '10.000' });
+
+    await addCreditCard(page, { name: 'Bonus Kart', limit: '30000', cutoffDay: '10', dueOffsetDays: '10' });
+
+    await navigateSidebar(page, 'Özet');
+    await page.keyboard.press('n');
+    let modal = page.getByRole('dialog');
+    await expect(modal).toBeVisible();
+    await expect(modal).toContainText('Hızlı İşlem Ekle');
+    await modal.getByLabel('Tutar').fill('1.500');
+    await modal.getByLabel('Yer / Kişi').fill('Carrefour');
+    await modal.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(modal).toBeHidden();
+
+    await page.locator('.ck-sidebar').getByRole('button', { name: 'İşlem Ekle' }).click();
+    modal = page.getByRole('dialog');
+    await expect(modal).toBeVisible();
+    await modal.getByRole('tab', { name: 'Gelir' }).click();
+    await modal.getByLabel('Tutar').fill('5.000');
+    await modal.getByLabel('Yer / Kişi').fill('Freelance Ödeme');
+    await modal.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(modal).toBeHidden();
+
+    await page.locator('.ck-sidebar').getByRole('button', { name: 'İşlem Ekle' }).click();
+    modal = page.getByRole('dialog');
+    await modal.getByRole('tab', { name: 'Transfer' }).click();
+    await modal.getByLabel('Tutar').fill('500');
+    await modal.getByLabel('Yer / Kişi').fill('Karta Transfer');
+    await modal.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(modal).toBeHidden();
+
+    await page.keyboard.press('N');
+    modal = page.getByRole('dialog');
+    await expect(modal).toBeVisible();
+    await modal.getByLabel('Tutar').fill('3.000');
+    await modal.getByLabel('Hesap').selectOption({ label: 'Bonus Kart' });
+    await modal.getByLabel('Taksit Sayısı (1–24)').fill('3');
+    await modal.getByLabel('Yer / Kişi').fill('Buzdolabı');
+    await modal.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(modal).toBeHidden();
+
+    await navigateSidebar(page, 'İşlemler');
+    await expect(page.locator('.ck-list-item', { hasText: 'Carrefour' })).toContainText('₺1.500,00');
+    await expect(page.locator('.ck-list-item', { hasText: 'Freelance Ödeme' })).toContainText('+₺5.000,00');
+    await expect(page.locator('.ck-list-item', { hasText: 'Karta Transfer' })).toContainText('₺500,00');
+
+    await expect(page.locator('.ck-list-item', { hasText: 'Buzdolabı (1/3)' })).toBeVisible();
+    await expect(page.locator('.ck-list-item', { hasText: 'Buzdolabı (2/3)' })).toBeVisible();
+    await expect(page.locator('.ck-list-item', { hasText: 'Buzdolabı (3/3)' })).toBeVisible();
+
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+
+  test('3. İşlemler: / kısayolu arama, düzenleme, 5 sn Undo ve Çöp Kutusu geri yükleme', async ({ page }) => {
+    const errors = attachErrorCollectors(page);
+    await page.goto(BASE_URL);
+    await completeOnboarding(page);
+
+    await page.keyboard.press('n');
+    let modal = page.getByRole('dialog');
+    await modal.getByLabel('Tutar').fill('400');
+    await modal.getByLabel('Kategori').selectOption({ label: 'Market' });
+    await modal.getByLabel('Yer / Kişi').fill('Migros Alışveriş');
+    await modal.getByLabel('Açıklama / Not').fill('Haftalık sebze');
+    await modal.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(modal).toBeHidden();
+
+    await page.keyboard.press('n');
+    modal = page.getByRole('dialog');
+    await modal.getByLabel('Tutar').fill('250');
+    await modal.getByLabel('Kategori').selectOption({ label: 'Sağlık' });
+    await modal.getByLabel('Yer / Kişi').fill('Merkez Eczane');
+    await modal.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(modal).toBeHidden();
+
+    await page.keyboard.press('/');
+    const searchInput = page.getByLabel('Ara');
+    await expect(searchInput).toBeFocused();
+
+    await searchInput.fill('Haftalık sebze');
+    await expect(page.locator('.ck-list-item')).toHaveCount(1);
+    await expect(page.locator('.ck-list-item')).toContainText('Migros Alışveriş');
+
+    await searchInput.fill('Sağlık');
+    await expect(page.locator('.ck-list-item')).toHaveCount(1);
+    await expect(page.locator('.ck-list-item')).toContainText('Merkez Eczane');
+
+    await page.getByRole('button', { name: 'Filtreleri Temizle' }).click();
+    await expect(page.locator('.ck-list-item')).toHaveCount(2);
+
+    await page.locator('.ck-list-item', { hasText: 'Migros Alışveriş' }).click();
+    modal = page.getByRole('dialog');
+    await expect(modal).toContainText('İşlemi Düzenle');
+    await modal.getByLabel('Kategori').selectOption({ label: 'Yemek' });
+    await modal.getByLabel('Açıklama / Not').fill('Güncel akşam yemeği');
+    await modal.getByRole('button', { name: 'Güncelle' }).click();
+    await expect(modal).toBeHidden();
+
+    const editedItem = page.locator('.ck-list-item', { hasText: 'Migros Alışveriş' });
+    await expect(editedItem).toContainText('Yemek');
+    await expect(editedItem).toContainText('Güncel akşam yemeği');
+
+    await editedItem.getByRole('button', { name: 'İşlemi sil' }).click();
+    await expect(page.locator('.ck-list-item', { hasText: 'Migros Alışveriş' })).toHaveCount(0);
+
+    const undoBtn = page.getByRole('button', { name: 'Geri Al' });
+    await expect(undoBtn).toBeVisible();
+    await undoBtn.click();
+    await expect(page.locator('.ck-list-item', { hasText: 'Migros Alışveriş' })).toBeVisible();
+
+    await page.locator('.ck-list-item', { hasText: 'Migros Alışveriş' }).getByRole('button', { name: 'İşlemi sil' }).click();
+    await expect(page.locator('.ck-list-item', { hasText: 'Migros Alışveriş' })).toHaveCount(0);
+
+    await page.getByRole('tab', { name: /Çöp Kutusu/ }).click();
+    const trashedItem = page.locator('.ck-list-item', { hasText: 'Migros Alışveriş' });
+    await expect(trashedItem).toBeVisible();
+    await trashedItem.getByRole('button', { name: 'Geri Yükle' }).click();
+
+    await page.getByRole('tab', { name: /Aktif İşlemler/ }).click();
+    await expect(page.locator('.ck-list-item', { hasText: 'Migros Alışveriş' })).toBeVisible();
+
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+
+  test('4. Hesaplar: Kart formunda CVC yok, ekstre paneli açılır ve Borç Öde Analizi şişirmez', async ({ page }) => {
+    const errors = attachErrorCollectors(page);
+    await page.goto(BASE_URL);
+    await completeOnboarding(page, { openingCash: '15.000' });
+
+    await navigateSidebar(page, 'Hesaplar');
+    await page.getByRole('button', { name: 'Yeni Hesap' }).click();
+    const modal = page.getByRole('dialog');
+    await modal.getByLabel('Hesap Adı').fill('Maximum Kart');
+    await modal.getByLabel('Hesap Türü').selectOption('credit');
+
+    const cvcFields = modal.locator('input[name*="cvc" i], input[name*="cvv" i], input[placeholder*="cvc" i], input[placeholder*="cvv" i]');
+    await expect(cvcFields).toHaveCount(0);
+    await expect(modal).not.toContainText(/cvc|cvv/i);
+
+    await modal.getByLabel('Kart Limiti').fill('40000');
+    await modal.getByLabel('Hesap Kesim Günü (1–31)').fill('20');
+    await modal.getByLabel('Son Ödeme (+Gün)').fill('10');
+    await modal.getByLabel('Son 4 Hane (Opsiyonel)').fill('4321');
+    await modal.getByRole('button', { name: 'Oluştur' }).click();
+    await expect(modal).toBeHidden();
+
+    const statementCard = page.locator('.ck-card', { hasText: 'Kredi Kartı Ekstresi' });
+    await expect(statementCard).toBeVisible();
+    await expect(statementCard).toContainText('Maximum Kart');
+    await expect(statementCard).toContainText('•••• 4321');
+    await expect(statementCard).toContainText('Kullanılabilir Limit');
+
+    await page.keyboard.press('n');
+    const txModal = page.getByRole('dialog');
+    await txModal.getByLabel('Tutar').fill('1.200');
+    await txModal.getByLabel('Hesap').selectOption({ label: 'Maximum Kart' });
+    await txModal.getByLabel('Kategori').selectOption({ label: 'Market' });
+    await txModal.getByLabel('Yer / Kişi').fill('Kart Market Harcaması');
+    await txModal.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(txModal).toBeHidden();
+
+    const cardTile = page.locator('.ck-card', { hasText: 'Maximum Kart' }).first();
+    await cardTile.getByRole('button', { name: 'Borç Öde' }).click();
+    const payModal = page.getByRole('dialog');
+    await expect(payModal).toContainText('Maximum Kart — Borç Öde');
+    await payModal.getByLabel('Ödeme Tutarı').fill('1.200');
+    await payModal.getByRole('button', { name: 'Ödemeyi Kaydet' }).click();
+    await expect(payModal).toBeHidden();
+
+    await navigateSidebar(page, 'İşlemler');
+    await expect(page.locator('.ck-list-item', { hasText: 'Maximum Kart Borç Ödemesi' })).toContainText('Nakit → Maximum Kart');
+
+    await navigateSidebar(page, 'Analiz');
+    const marketRow = page.locator('table.ck-table tbody tr', { hasText: 'Market' });
+    await expect(marketRow).toBeVisible();
+    await expect(marketRow.locator('td').nth(1)).toHaveText('₺1.200,00');
+    await expect(page.locator('table.ck-table tbody tr')).toHaveCount(1);
+
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+
+  test('5. Bütçeler: Kategori bütçesi %80 Dikkat ve %100 Aşıldı uyarılarını gösterir', async ({ page }) => {
+    const errors = attachErrorCollectors(page);
+    await page.goto(BASE_URL);
+    await completeOnboarding(page);
+
+    await navigateSidebar(page, 'Bütçeler');
+    await page.getByRole('button', { name: 'Bütçe Ekle' }).click();
+    const modal = page.getByRole('dialog');
+    await modal.getByLabel('Kapsam').selectOption({ label: 'Market' });
+    await modal.getByLabel('Aylık Limit').fill('1.000');
+    await modal.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(modal).toBeHidden();
+
+    await page.keyboard.press('n');
+    let txModal = page.getByRole('dialog');
+    await txModal.getByLabel('Tutar').fill('850');
+    await txModal.getByLabel('Kategori').selectOption({ label: 'Market' });
+    await txModal.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(txModal).toBeHidden();
+
+    const catBudgetCard = page.locator('.ck-card', { hasText: 'Kategori Bütçeleri' });
+    await expect(catBudgetCard).toContainText('%85 · Dikkat');
+    await expect(catBudgetCard.locator('.ck-progress__meta--warning')).toBeVisible();
+
+    await page.keyboard.press('n');
+    txModal = page.getByRole('dialog');
+    await txModal.getByLabel('Tutar').fill('250');
+    await txModal.getByLabel('Kategori').selectOption({ label: 'Market' });
+    await txModal.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(txModal).toBeHidden();
+
+    await expect(catBudgetCard).toContainText('%110 · Aşıldı');
+    await expect(catBudgetCard.locator('.ck-progress__meta--exceeded')).toBeVisible();
+
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+
+  test('6. Düzenli Ödemeler: Gelecek kampanya bitiş tarihi, manuel ödeme ve duraklatmada geçmiş korunur', async ({ page }) => {
+    const errors = attachErrorCollectors(page);
+    await page.goto(BASE_URL);
+    await completeOnboarding(page, { openingCash: '5.000' });
+
+    await navigateSidebar(page, 'Düzenli');
+    await page.getByRole('button', { name: 'Yeni Plan', exact: true }).click();
+    const modal = page.getByRole('dialog');
+    await modal.getByLabel('Plan Adı').fill('Spotify Aile');
+    await modal.getByLabel('Tutar').fill('200');
+    await modal.getByLabel('Ayın Günü (1–31)').fill('15');
+    await modal.getByLabel('Cashback / İade').selectOption('percent');
+    await modal.getByLabel('İade Yüzdesi (%)').fill('50');
+    await modal.getByLabel('Kampanya Bitiş Tarihi').fill('2030-12-31');
+    await modal.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(modal).toBeHidden();
+
+    const planRow = page.locator('.ck-list-item', { hasText: 'Spotify Aile' });
+    await expect(planRow).toBeVisible();
+    await expect(planRow).toContainText('2030-12-31');
+    await expect(planRow).toContainText('₺100,00');
+
+    await planRow.getByRole('button', { name: 'Ödendi Olarak İşaretle' }).click();
+    await expect(planRow).toContainText('Bu ay işlendi');
+
+    await planRow.getByRole('button', { name: 'Planı duraklat' }).click();
+    await expect(planRow).toContainText('Duraklatıldı');
+
+    await navigateSidebar(page, 'İşlemler');
+    const txRow = page.locator('.ck-list-item', { hasText: 'Spotify Aile' });
+    await expect(txRow).toBeVisible();
+    await expect(txRow).toContainText('₺100,00');
+
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+
+  test('7. Birikimler: Altın alımı, fazla satış engeli ve silmede bağlı nakit hareketi kalkar', async ({ page }) => {
+    const errors = attachErrorCollectors(page);
+    await page.route(/coingecko|frankfurter/i, (route) => route.abort());
+    await page.goto(BASE_URL);
+    await completeOnboarding(page, { openingCash: '50.000' });
+
+    await navigateSidebar(page, 'Birikimler');
+    await page.getByRole('button', { name: 'Alım / Satım Ekle' }).click();
+    let modal = page.getByRole('dialog');
+    await modal.getByLabel('Miktar').fill('2');
+    await modal.getByLabel('Birim Fiyat').fill('3.000');
+    await modal.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(modal).toBeHidden();
+
+    const posCard = page.locator('.ck-card', { hasText: 'Portföy Pozisyonları' });
+    await expect(posCard).toContainText('Gram Altın (XAU)');
+    await expect(posCard.locator('tbody tr td').nth(1)).toHaveText('2');
+
+    await navigateSidebar(page, 'İşlemler');
+    await expect(page.locator('.ck-list-item')).toHaveCount(1);
+    await expect(page.locator('.ck-list-item').first()).toContainText('₺6.000,00');
+
+    await navigateSidebar(page, 'Birikimler');
+    await page.getByRole('button', { name: 'Alım / Satım Ekle' }).click();
+    modal = page.getByRole('dialog');
+    await modal.getByRole('tab', { name: 'Satım' }).click();
+    await modal.getByLabel('Miktar').fill('5');
+    await modal.getByLabel('Birim Fiyat').fill('3.200');
+    await modal.getByRole('button', { name: 'Kaydet' }).click();
+
+    await expect(modal).toBeVisible();
+    await expect(modal).toContainText('Portföyünüzde bu miktarda satış yapabilecek varlık bulunmuyor.');
+    await modal.getByRole('button', { name: 'Vazgeç' }).click();
+    await expect(modal).toBeHidden();
+
+    const historyCard = page.locator('.ck-card', { hasText: 'Alım / Satım Geçmişi' });
+    await historyCard.getByRole('button', { name: 'Varlık işlemini sil' }).click();
+    const confirmModal = page.getByRole('dialog');
+    await confirmModal.getByRole('button', { name: 'Sil' }).click();
+    await expect(confirmModal).toBeHidden();
+
+    await expect(historyCard).toContainText('İşlem geçmişi boş');
+
+    await navigateSidebar(page, 'İşlemler');
+    await expect(page.locator('.ck-list-item')).toHaveCount(0);
+
+    await navigateSidebar(page, 'Hesaplar');
+    await expect(page.locator('.ck-card', { hasText: 'Nakit' }).first()).toContainText('₺50.000,00');
+
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+
+  test('8. Analiz & Takvim: SVG grafikler, Bu Ay vs Geçen Ay tablosu, gün detayı ve TR bayram rozeti', async ({ page }) => {
+    const errors = attachErrorCollectors(page);
+    const { currentMonthMid, prevMonthMid } = getCurrentAndPrevMonthDates();
+
+    await page.goto(BASE_URL);
+    await completeOnboarding(page);
+
+    await page.keyboard.press('n');
+    let modal = page.getByRole('dialog');
+    await modal.getByLabel('Tutar').fill('1.000');
+    await modal.getByLabel('Kategori').selectOption({ label: 'Market' });
+    await modal.getByLabel('Tarih').fill(currentMonthMid);
+    await modal.getByLabel('Yer / Kişi').fill('Bu Ay Market');
+    await modal.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(modal).toBeHidden();
+
+    await page.keyboard.press('n');
+    modal = page.getByRole('dialog');
+    await modal.getByLabel('Tutar').fill('600');
+    await modal.getByLabel('Kategori').selectOption({ label: 'Market' });
+    await modal.getByLabel('Tarih').fill(prevMonthMid);
+    await modal.getByLabel('Yer / Kişi').fill('Geçen Ay Market');
+    await modal.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(modal).toBeHidden();
+
+    await navigateSidebar(page, 'Analiz');
+    await expect(page.locator('svg[aria-label*="trend grafiği"]')).toBeVisible();
+    await expect(page.locator('svg[aria-label*="kategori gider dağılımı"]')).toBeVisible();
+
+    const compCard = page.locator('.ck-card', { hasText: 'Bu Ay vs Geçen Ay' });
+    await expect(compCard).toBeVisible();
+    const row = compCard.locator('tbody tr', { hasText: 'Market' });
+    await expect(row.locator('td').nth(1)).toHaveText('₺1.000,00');
+    await expect(row.locator('td').nth(2)).toHaveText('₺600,00');
+
+    await navigateSidebar(page, 'Takvim');
+    await page.locator('.ck-calendar-cell:not(.ck-calendar-cell--empty)', { hasText: /^10/ }).first().click();
+    const detailCard = page.locator('.ck-card', { hasText: `Gün Detayı — ${currentMonthMid}` });
+    await expect(detailCard).toBeVisible();
+    await expect(detailCard).toContainText('Bu Ay Market');
+
+    const monthLabel = page.locator('.ck-month-picker__label');
+    for (let i = 0; i < 12; i += 1) {
+      const text = (await monthLabel.textContent()) || '';
+      if (text.trim().startsWith('Ocak ')) {
+        break;
+      }
+      await page.getByRole('button', { name: 'Sonraki ay' }).click();
+    }
+    await expect(monthLabel).toContainText('Ocak');
+    await page.locator('.ck-calendar-cell:not(.ck-calendar-cell--empty)', { hasText: /^1(\D|$)/ }).first().click();
+
+    const holidayDetailCard = page.locator('.ck-card', { hasText: 'Gün Detayı —' });
+    await expect(holidayDetailCard).toContainText('Resmi / Dini Tatil');
+
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+
+  test('9. Ayarlar: Gizlilik + Tema çakışmaz, JSON Yedek günceller, SİL onayı olmadan sıfırlanmaz', async ({ page }) => {
+    const errors = attachErrorCollectors(page);
+    await page.goto(BASE_URL);
+    await completeOnboarding(page);
+
+    await page.keyboard.press('n');
+    const txModal = page.getByRole('dialog');
+    await txModal.getByLabel('Tutar').fill('300');
+    await txModal.getByLabel('Yer / Kişi').fill('Silinecek İşlem');
+    await txModal.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(txModal).toBeHidden();
+
+    await navigateSidebar(page, 'Ayarlar');
+
+    const privacyCheckbox = page.getByLabel('Gizlilik modunu etkinleştir (tüm tutarları bulanıklaştır)');
+    await privacyCheckbox.check();
+    await expect(page.locator('html')).toHaveAttribute('data-privacy', 'true');
+
+    const themeSelect = page.getByLabel('Tema', { exact: true });
+    await themeSelect.selectOption('dark');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('html')).toHaveAttribute('data-privacy', 'true');
+
+    await themeSelect.selectOption('light');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.locator('html')).toHaveAttribute('data-privacy', 'true');
+
+    const backupCard = page.locator('.ck-card', { hasText: 'Yedekleme ve Veri Aktarımı' });
+    await expect(backupCard).toContainText('Yedek Alınmadı');
+    const downloadPromise = page.waitForEvent('download');
+    await backupCard.getByRole('button', { name: 'JSON Yedek İndir' }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/^cebimdekikasa-yedek-.*\.json$/);
+    await expect(backupCard).toContainText('Yedek Mevcut');
+    await expect(page.locator('.ck-sidebar')).toContainText('Yedek Güncel');
+
+    await page.getByRole('button', { name: 'Tüm Verileri Sıfırla' }).click();
+    const resetModal = page.getByRole('dialog');
+    const confirmBtn = resetModal.getByRole('button', { name: 'Kalıcı Olarak Sıfırla' });
+    await expect(confirmBtn).toBeDisabled();
+
+    await resetModal.getByLabel('Onay için "SİL" yazın').fill('HAYIR');
+    await expect(confirmBtn).toBeDisabled();
+
+    await resetModal.getByLabel('Onay için "SİL" yazın').fill('SİL');
+    await expect(confirmBtn).toBeEnabled();
+    await confirmBtn.click();
+    await expect(resetModal).toBeHidden();
+
+    await navigateSidebar(page, 'İşlemler');
+    await expect(page.locator('.ck-list-item')).toHaveCount(0);
+
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+
+  test('10. Responsive (1440×900 & 375×812), Daha Fazla çekmecesi ve konsol temizliği', async ({ page }) => {
+    const errors = attachErrorCollectors(page);
+    await page.route(/coingecko|frankfurter/i, (route) => route.abort());
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(BASE_URL);
+    await completeOnboarding(page);
+
+    const desktopRoutes = ['Özet', 'İşlemler', 'Hesaplar', 'Bütçeler', 'Düzenli', 'Birikimler', 'Analiz', 'Takvim', 'Ayarlar'];
+    for (const label of desktopRoutes) {
+      await navigateSidebar(page, label);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow, `Desktop overflow on ${label}`).toBeLessThanOrEqual(0);
+    }
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(`${BASE_URL}#/dashboard`);
+    const mobileDashOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(mobileDashOverflow, 'Mobile overflow on dashboard').toBeLessThanOrEqual(0);
+
+    const morePages = [
+      { label: 'Bütçeler', heading: 'Bütçeler' },
+      { label: 'Düzenli', heading: 'Düzenli Ödemeler ve Gelirler' },
+      { label: 'Birikimler', heading: 'Birikimler ve Portföy' },
+      { label: 'Analiz', heading: 'Analiz ve Raporlar' },
+      { label: 'Takvim', heading: 'Takvim' },
+      { label: 'Ayarlar', heading: 'Ayarlar' },
+    ];
+
+    for (const item of morePages) {
+      await page.locator('.ck-bottomnav').getByRole('button', { name: 'Daha Fazla' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Diğer sayfalar' });
+      await expect(sheet).toBeVisible();
+      await sheet.getByRole('button', { name: item.label, exact: true }).click();
+      await expect(sheet).toBeHidden();
+      await expect(page.locator('h1.ck-page-title')).toHaveText(item.heading);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow, `Mobile overflow on ${item.label}`).toBeLessThanOrEqual(0);
+    }
+
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+});
