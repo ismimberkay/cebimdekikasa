@@ -90,6 +90,10 @@ describe('formatTRY', () => {
     const negative = formatTRY(-25050);
     expect(negative).toContain('-');
     expect(negative).toContain('250,50');
+
+    const negativeZero = formatTRY(-0);
+    expect(negativeZero).not.toContain('-');
+    expect(negativeZero).toContain('0,00');
   });
 });
 

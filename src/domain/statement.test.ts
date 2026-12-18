@@ -92,6 +92,7 @@ describe('getCardStatement', () => {
     const jan = getCardStatement(card, [], '2025-01');
     expect(jan.periodStart).toBe('2025-01-01');
     expect(jan.periodEnd).toBe('2025-01-31');
+    expect(Object.is(jan.previousBalance, 0)).toBe(true);
   });
 
   it('handles overpayment (negative balance) without negative debt', () => {

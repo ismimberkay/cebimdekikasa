@@ -6,10 +6,11 @@ export type StatTone = 'neutral' | 'success' | 'danger' | 'warning' | 'brand';
 export interface StatCardProps {
   title: string;
   value: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   tone?: StatTone;
   icon?: ReactNode;
   privateValue?: boolean;
+  privateSubtitle?: boolean;
   className?: string;
 }
 
@@ -20,6 +21,7 @@ export function StatCard({
   tone = 'neutral',
   icon,
   privateValue = false,
+  privateSubtitle = false,
   className,
 }: StatCardProps) {
   const valueClasses = [
@@ -27,6 +29,13 @@ export function StatCard({
     'num',
     tone !== 'neutral' ? `ck-stat-card__value--${tone}` : '',
     privateValue ? 'privacy-blur' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const subtitleClasses = [
+    'ck-stat-card__subtitle',
+    privateSubtitle ? 'privacy-blur' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -42,7 +51,7 @@ export function StatCard({
         )}
       </div>
       <div className={valueClasses}>{value}</div>
-      {subtitle !== undefined && <div className="ck-stat-card__subtitle">{subtitle}</div>}
+      {subtitle !== undefined && <div className={subtitleClasses}>{subtitle}</div>}
     </Card>
   );
 }

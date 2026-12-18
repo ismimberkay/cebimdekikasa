@@ -39,6 +39,7 @@ interface ToastContextValue {
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 const DEFAULT_DURATION_MS = 5000;
+const MAX_VISIBLE_TOASTS = 3;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -66,7 +67,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         action: options.action,
       };
 
-      setToasts((prev) => [...prev, item]);
+      setToasts((prev) => {
+        const next = [...prev, item];
+        if (next.length > MAX_VISIBLE_TOASTS) {
+          const evicted = next.slice(0, next.length - MAX_VISIBLE_TOASTS);
+          for (const oldItem of evicted) {
+            const oldTimer = timersRef.current.get(oldItem.id);
+            if (oldTimer !== undefined) {
+              clearTimeout(oldTimer);
+              timersRef.current.delete(oldItem.id);
+            }
+          }
+          return next.slice(next.length - MAX_VISIBLE_TOASTS);
+        }
+        return next;
+      });
 
       const duration = options.durationMs ?? DEFAULT_DURATION_MS;
       if (duration > 0) {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeftRight,
   BarChart3,
   Calendar,
@@ -25,7 +26,7 @@ import { SavingsPage } from './features/savings/SavingsPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { TransactionModal } from './features/transactions/TransactionModal';
 import { TransactionsPage } from './features/transactions/TransactionsPage';
-import { AppShell, ToastProvider } from './ui';
+import { AppShell, Button, Card, ToastProvider } from './ui';
 import type { BackupBadgeInfo, NavItem } from './ui';
 
 const NAV_ITEMS: ReadonlyArray<NavItem> = [
@@ -61,7 +62,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 function AppContent() {
-  const { settings, loading, onboardingDone, updateAppSettings } = useAppData();
+  const { settings, loading, error, retry, onboardingDone, updateAppSettings } = useAppData();
   const { route, navigate } = useHashRouter();
 
   const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(() => getSystemTheme());
@@ -102,7 +103,7 @@ function AppContent() {
     }
   }, [pendingSearchFocus, route]);
 
-  const showOnboarding = !loading && !onboardingDone && !txModalOpen;
+  const showOnboarding = !loading && error === null && !onboardingDone && !txModalOpen;
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -212,7 +213,24 @@ function AppContent() {
       onTogglePrivacy={handleTogglePrivacy}
       backupBadge={backupBadge}
     >
-      {renderPage()}
+      {error !== null ? (
+        <Card title="Uygulama Başlatılamadı">
+          <div className="ck-stack">
+            <div className="ck-row">
+              <AlertTriangle size={20} aria-hidden="true" />
+              <strong>Yerel veritabanına erişilirken bir sorun oluştu.</strong>
+            </div>
+            <p className="ck-muted">{error}</p>
+            <div className="ck-row">
+              <Button variant="primary" size="sm" onClick={() => void retry()}>
+                Yeniden Dene
+              </Button>
+            </div>
+          </div>
+        </Card>
+      ) : (
+        renderPage()
+      )}
 
       <OnboardingModal open={showOnboarding} />
 

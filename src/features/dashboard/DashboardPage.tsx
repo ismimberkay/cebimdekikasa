@@ -181,6 +181,8 @@ export function DashboardPage({
 
   const upcomingItems = useMemo<UpcomingItem[]>(() => {
     const limitDate = addDays(today, 14);
+    const prevMonthRef = addMonthsClamped(monthStart, -1);
+    const prevYM = getYearMonth(prevMonthRef);
     const nextMonthRef = addMonthsClamped(monthStart, 1);
     const nextYM = getYearMonth(nextMonthRef);
     const items: UpcomingItem[] = [];
@@ -189,7 +191,7 @@ export function DashboardPage({
       if (acc.archived || acc.type !== 'credit' || !acc.credit) {
         continue;
       }
-      for (const ym of [currentYM, nextYM]) {
+      for (const ym of [prevYM, currentYM, nextYM]) {
         const st = getCardStatement(acc, transactions, ym);
         if (
           st.statementDebt > 0 &&
@@ -284,7 +286,11 @@ export function DashboardPage({
         <StatCard
           title="Bu Ay Gelir"
           value={formatTRY(monthCashflow.income)}
-          subtitle={`Net: ${formatTRY(monthCashflow.net)}`}
+          subtitle={
+            <>
+              Net: <span className="num privacy-blur">{formatTRY(monthCashflow.net)}</span>
+            </>
+          }
           tone="success"
           icon={<ArrowDownLeft size={18} />}
           privateValue

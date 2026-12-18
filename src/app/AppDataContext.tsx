@@ -63,6 +63,8 @@ export interface AppDataContextValue {
   marketPricesLoading: boolean;
   onboardingDone: boolean;
   loading: boolean;
+  error: string | null;
+  retry: () => Promise<void>;
   refresh: () => Promise<void>;
   refreshMarketPrices: (forceRefresh?: boolean) => Promise<void>;
   updateAppSettings: (patch: UpdateSettingsPatch) => Promise<void>;
@@ -92,6 +94,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [marketPricesLoading, setMarketPricesLoading] = useState(false);
   const [onboardingDone, setOnboardingDone] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
 
   const loadAll = useCallback(async () => {
@@ -148,42 +151,49 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const bootstrap = useCallback(async () => {
+    if (mountedRef.current) {
+      setError(null);
+      setLoading(true);
+    }
+    if (typeof indexedDB === 'undefined') {
+      if (mountedRef.current) {
+        setLoading(false);
+      }
+      return;
+    }
+    try {
+      await seedDefaultData(db);
+      const today = getTodayISO();
+      await Promise.all([
+        processDueRules(db, today),
+        purgeExpiredTrash(db, 30),
+        requestPersistentStorage(),
+      ]);
+      await loadAll();
+    } catch (err) {
+      if (mountedRef.current) {
+        setError(
+          err instanceof Error && err.message.trim().length > 0
+            ? err.message
+            : 'Veritabanı başlatılırken beklenmeyen bir hata oluştu.',
+        );
+      }
+    } finally {
+      if (mountedRef.current) {
+        setLoading(false);
+      }
+    }
+  }, [loadAll]);
+
   useEffect(() => {
     mountedRef.current = true;
-    let active = true;
-
-    const bootstrap = async () => {
-      if (typeof indexedDB === 'undefined') {
-        if (active && mountedRef.current) {
-          setLoading(false);
-        }
-        return;
-      }
-      try {
-        await seedDefaultData(db);
-        const today = getTodayISO();
-        await Promise.all([
-          processDueRules(db, today),
-          purgeExpiredTrash(db, 30),
-          requestPersistentStorage(),
-        ]);
-        await loadAll();
-      } catch {
-        return;
-      } finally {
-        if (active && mountedRef.current) {
-          setLoading(false);
-        }
-      }
-    };
-
     void bootstrap();
 
     return () => {
-      active = false;
       mountedRef.current = false;
     };
-  }, [loadAll]);
+  }, [bootstrap]);
 
   const updateAppSettings = useCallback(async (patch: UpdateSettingsPatch) => {
     setSettings((prev) => {
@@ -239,6 +249,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       marketPricesLoading,
       onboardingDone,
       loading,
+      error,
+      retry: bootstrap,
       refresh: loadAll,
       refreshMarketPrices,
       updateAppSettings,
@@ -259,6 +271,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       marketPricesLoading,
       onboardingDone,
       loading,
+      error,
+      bootstrap,
       loadAll,
       refreshMarketPrices,
       updateAppSettings,

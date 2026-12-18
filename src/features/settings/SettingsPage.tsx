@@ -297,6 +297,13 @@ export function SettingsPage() {
       }).format(new Date(settings.lastBackupAt))
     : 'Henüz yedek alınmadı';
 
+  const importableCsvRows = csvPreview
+    ? csvPreview.rows.filter((r) => r.type !== 'transfer')
+    : [];
+  const skippedCsvTransferCount = csvPreview
+    ? csvPreview.rows.length - importableCsvRows.length
+    : 0;
+
   return (
     <div className="ck-stack">
       <div className="ck-page-header">
@@ -532,10 +539,10 @@ export function SettingsPage() {
             </Button>
             <Button
               variant="primary"
-              disabled={csvImporting || !csvPreview || csvPreview.rows.length === 0 || !csvAccountId}
+              disabled={csvImporting || !csvPreview || importableCsvRows.length === 0 || !csvAccountId}
               onClick={() => void handleConfirmCsvImport()}
             >
-              {csvPreview ? `${csvPreview.rows.length} Satırı Aktar` : 'Aktar'}
+              {csvPreview ? `${importableCsvRows.length} Satırı Aktar` : 'Aktar'}
             </Button>
           </>
         }
@@ -545,13 +552,20 @@ export function SettingsPage() {
             <div className="ck-kv-grid">
               <div className="ck-kv">
                 <span className="ck-kv__label">Aktarılacak Satır</span>
-                <span className="ck-kv__value num">{csvPreview.rows.length}</span>
+                <span className="ck-kv__value num">{importableCsvRows.length}</span>
               </div>
               <div className="ck-kv">
                 <span className="ck-kv__label">Atlanan Satır</span>
-                <span className="ck-kv__value num">{csvPreview.skippedRows.length}</span>
+                <span className="ck-kv__value num">
+                  {csvPreview.skippedRows.length + skippedCsvTransferCount}
+                </span>
               </div>
             </div>
+            {skippedCsvTransferCount > 0 && (
+              <p className="ck-muted">
+                {skippedCsvTransferCount} transfer satırı CSV aktarımında otomatik atlanacaktır.
+              </p>
+            )}
 
             <Select
               label="Hedef Hesap"
@@ -562,7 +576,7 @@ export function SettingsPage() {
               required
             />
 
-            {csvPreview.rows.length > 0 && (
+            {importableCsvRows.length > 0 && (
               <div className="ck-table-wrap">
                 <table className="ck-table">
                   <thead>
@@ -574,7 +588,7 @@ export function SettingsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {csvPreview.rows.slice(0, 5).map((r) => (
+                    {importableCsvRows.slice(0, 5).map((r) => (
                       <tr key={r.line}>
                         <td className="num">{r.date}</td>
                         <td>{r.type}</td>

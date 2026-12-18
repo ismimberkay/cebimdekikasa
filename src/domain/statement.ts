@@ -64,7 +64,8 @@ export function getCardStatement(
   const rawDueDate = addDays(periodEnd, dueOffsetDays);
   const dueDate = nextBusinessDay(rawDueDate, holidays);
 
-  const previousBalance = -calculateAccountBalance(cardAccount, transactions, prevCutoff);
+  const rawPreviousBalance = -calculateAccountBalance(cardAccount, transactions, prevCutoff);
+  const previousBalance = rawPreviousBalance === 0 ? 0 : rawPreviousBalance;
 
   let periodExpenses = 0;
   let periodPayments = 0;

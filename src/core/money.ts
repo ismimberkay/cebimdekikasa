@@ -118,11 +118,13 @@ export function toKurus(tl: number): Money {
 }
 
 export function fromKurus(kurus: Money): number {
-  return kurus / 100;
+  const val = kurus / 100;
+  return val === 0 ? 0 : val;
 }
 
 export function formatTRY(kurus: Money): string {
-  return tryFormatter.format(fromKurus(kurus));
+  const normalized = kurus === 0 ? 0 : kurus;
+  return tryFormatter.format(fromKurus(normalized));
 }
 
 export function splitInstallments(totalKurus: Money, count: number): Money[] {

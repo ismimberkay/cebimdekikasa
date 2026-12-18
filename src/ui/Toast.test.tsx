@@ -71,4 +71,41 @@ describe('Toast', () => {
     await user.click(screen.getByRole('button', { name: 'Bildirimi kapat' }));
     expect(screen.queryByText('İşlem silindi.')).not.toBeInTheDocument();
   });
+
+  it('limits visible toasts to 3 and evicts the oldest', async () => {
+    const user = userEvent.setup();
+    function MultiTrigger() {
+      const { showToast } = useToast();
+      return (
+        <div>
+          {[1, 2, 3, 4].map((n) => (
+            <button
+              key={n}
+              type="button"
+              onClick={() => showToast({ message: `Bildirim ${n}`, durationMs: 0 })}
+            >
+              Tetikle {n}
+            </button>
+          ))}
+        </div>
+      );
+    }
+
+    render(
+      <ToastProvider>
+        <MultiTrigger />
+      </ToastProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Tetikle 1' }));
+    await user.click(screen.getByRole('button', { name: 'Tetikle 2' }));
+    await user.click(screen.getByRole('button', { name: 'Tetikle 3' }));
+    await user.click(screen.getByRole('button', { name: 'Tetikle 4' }));
+
+    expect(screen.queryByText('Bildirim 1')).not.toBeInTheDocument();
+    expect(screen.getByText('Bildirim 2')).toBeInTheDocument();
+    expect(screen.getByText('Bildirim 3')).toBeInTheDocument();
+    expect(screen.getByText('Bildirim 4')).toBeInTheDocument();
+    expect(screen.getAllByRole('status')).toHaveLength(3);
+  });
 });
