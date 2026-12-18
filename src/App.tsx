@@ -89,6 +89,7 @@ function AppContent() {
   const [defaultTxAccountId, setDefaultTxAccountId] = useState<string | undefined>(undefined);
   const [tourOpen, setTourOpen] = useState(false);
   const [tourInitialStep, setTourInitialStep] = useState(0);
+  const tourOriginRouteRef = useRef<RouteId | null>(null);
   const [pendingSearchFocus, setPendingSearchFocus] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -188,6 +189,7 @@ function AppContent() {
   };
 
   const openTour = (startStep = 0) => {
+    tourOriginRouteRef.current = route;
     setTourInitialStep(startStep);
     setTourOpen(true);
   };
@@ -195,6 +197,11 @@ function AppContent() {
   const closeTour = () => {
     setTourOpen(false);
     void dismissTour();
+    const origin = tourOriginRouteRef.current;
+    tourOriginRouteRef.current = null;
+    if (origin !== null) {
+      navigate(origin);
+    }
   };
 
   const handleToggleTheme = () => {

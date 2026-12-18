@@ -719,6 +719,12 @@
   gap: var(--space-1);
 }
 
+.ck-topbar__controls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .ck-icon-btn {
   display: inline-flex;
   align-items: center;

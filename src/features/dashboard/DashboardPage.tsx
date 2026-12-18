@@ -482,7 +482,7 @@ export function DashboardPage({
         </div>
       )}
 
-      <div className="ck-grid-stats">
+      <div className="ck-grid-stats" data-tour="dashboard-stats">
         <StatCard
           title="Net Varlık"
           value={formatTRY(netWorth)}
@@ -521,7 +521,7 @@ export function DashboardPage({
         />
       </div>
 
-      <Card title="Hızlı Harcama Ekle" compact>
+      <Card title="Hızlı Harcama Ekle" compact data-tour="quick-expense">
         <form className="ck-stack" onSubmit={(e) => void handleQuickExpenseSubmit(e)} noValidate>
           <div className="ck-quick-expense-grid">
             <Input
