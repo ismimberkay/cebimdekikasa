@@ -1,3 +1,4 @@
+const fs = require('node:fs');
 const { test, expect } = require('@playwright/test');
 
 const BASE_URL = process.env.V3_BASE_URL || 'http://127.0.0.1:8774/index.html';
@@ -667,6 +668,115 @@ test.describe('Cebimdeki Kasa v3 SPA E2E', () => {
       expect(overflow, `Mobile overflow on ${item.label}`).toBeLessThanOrEqual(0);
     }
 
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+
+  test('11. Şifreli Yedek (AES-GCM): .enc.json indirilir, yanlış parolada hata verir, doğru parolada geri yüklenir', async ({ page }, testInfo) => {
+    const errors = attachErrorCollectors(page);
+    await page.goto(BASE_URL);
+    await completeOnboarding(page, { openingCash: '12.500' });
+
+    await page.keyboard.press('n');
+    const txModal = page.getByRole('dialog');
+    await expect(txModal).toBeVisible();
+    await txModal.getByLabel('Tutar').fill('750');
+    await txModal.getByLabel('Yer / Kişi').fill('Şifreli Yedek Testi');
+    await txModal.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(txModal).toBeHidden();
+
+    await navigateSidebar(page, 'Ayarlar');
+    const backupCard = page.locator('.ck-card', { hasText: 'Yedekleme ve Veri Aktarımı' });
+    await backupCard.getByLabel('Yedek Parolası (İsteğe Bağlı)').fill('CokGizliParola!2026');
+
+    const downloadPromise = page.waitForEvent('download');
+    await backupCard.getByRole('button', { name: 'Şifreli Yedek İndir (.enc.json)' }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/^cebimdekikasa-yedek-.*\.enc\.json$/);
+
+    const encPath = testInfo.outputPath('backup.enc.json');
+    await download.saveAs(encPath);
+    const rawContent = fs.readFileSync(encPath, 'utf8');
+    const envelope = JSON.parse(rawContent);
+    expect(envelope.encrypted).toBe(true);
+    expect(typeof envelope.ciphertext).toBe('string');
+    expect(envelope.ciphertext.length).toBeGreaterThan(20);
+    expect(rawContent).not.toContain('Şifreli Yedek Testi');
+
+    await page.getByRole('button', { name: 'Tüm Verileri Sıfırla' }).click();
+    const resetModal = page.getByRole('dialog');
+    await resetModal.getByLabel('Onay için "SİL" yazın').fill('SİL');
+    await resetModal.getByRole('button', { name: 'Kalıcı Olarak Sıfırla' }).click();
+    await expect(resetModal).toBeHidden();
+
+    await navigateSidebar(page, 'İşlemler');
+    await expect(page.locator('.ck-list-item')).toHaveCount(0);
+
+    await navigateSidebar(page, 'Ayarlar');
+    const restoreCard = page.locator('.ck-card', { hasText: 'Yedekleme ve Veri Aktarımı' });
+    await restoreCard.locator('input[type="file"][accept*=".json"]').setInputFiles(encPath);
+
+    const decryptModal = page.getByRole('dialog');
+    await expect(decryptModal).toBeVisible();
+    await expect(decryptModal).toContainText('Şifreli Yedek Parolası');
+
+    await decryptModal.getByLabel('Yedek Parolası', { exact: true }).fill('YanlisParola123');
+    await decryptModal.getByRole('button', { name: 'Çöz ve Geri Yükle' }).click();
+    await expect(decryptModal).toBeVisible();
+    await expect(decryptModal).toContainText('Parola yanlış veya şifreli yedek dosyası bozulmuş.');
+
+    await decryptModal.getByLabel('Yedek Parolası', { exact: true }).fill('CokGizliParola!2026');
+    await decryptModal.getByRole('button', { name: 'Çöz ve Geri Yükle' }).click();
+    await expect(decryptModal).toBeHidden();
+
+    await navigateSidebar(page, 'İşlemler');
+    const restoredItem = page.locator('.ck-list-item', { hasText: 'Şifreli Yedek Testi' });
+    await expect(restoredItem).toBeVisible();
+    await expect(restoredItem).toContainText('₺750,00');
+
+    await navigateSidebar(page, 'Özet');
+    const netWorthCard = page.locator('.ck-stat-card', { hasText: 'Net Varlık' });
+    await expect(netWorthCard).toContainText('₺11.750,00');
+
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+
+  test('12. PWA & Offline & 0 CDN: manifest ve sw.js 200 döner, dış CDN isteği yapılmaz, 0 hata', async ({ page, request }) => {
+    const errors = attachErrorCollectors(page);
+    const cdnRe = /cdnjs|fonts\.googleapis|fonts\.gstatic|jsdelivr|unpkg|esm\.sh|bootstrapcdn|cdn\.tailwindcss/i;
+    const cdnRequests = [];
+
+    page.on('request', (req) => {
+      const url = req.url();
+      if (cdnRe.test(url)) {
+        cdnRequests.push(url);
+      }
+    });
+
+    const baseDir = new URL('./', BASE_URL).toString();
+    const manifestUrl = new URL('manifest.webmanifest', baseDir).toString();
+    const swUrl = new URL('sw.js', baseDir).toString();
+
+    const manifestRes = await request.get(manifestUrl);
+    expect(manifestRes.status()).toBe(200);
+    const manifest = await manifestRes.json();
+    expect(typeof manifest.name).toBe('string');
+    expect(manifest.name.length).toBeGreaterThan(0);
+    expect(Array.isArray(manifest.icons)).toBe(true);
+    expect(manifest.icons.length).toBeGreaterThan(0);
+    expect(manifest.display).toBe('standalone');
+
+    const swRes = await request.get(swUrl);
+    expect(swRes.status()).toBe(200);
+    const swText = await swRes.text();
+    expect(swText.length).toBeGreaterThan(0);
+
+    await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', /manifest\.webmanifest/);
+    await completeOnboarding(page);
+
+    expect(cdnRequests).toEqual([]);
     expect(errors.pageErrors).toEqual([]);
     expect(errors.consoleErrors).toEqual([]);
   });
