@@ -4,6 +4,7 @@ import type { Account, Category, Transaction } from '../core/types';
 import {
   exportBackupV3,
   exportTransactionsCSV,
+  exportTransactionsTSV,
   importBackup,
   parseTransactionsCSV,
 } from './backup';
@@ -299,5 +300,103 @@ describe('CSV export & parse', () => {
     const missingHeader = parseTransactionsCSV('Foo;Bar\r\n1;2');
     expect(missingHeader.rows).toHaveLength(0);
     expect(missingHeader.skippedRows).toHaveLength(1);
+  });
+});
+
+describe('TSV export for Google Sheets', () => {
+  const accounts: Account[] = [
+    { id: 'acc_1', name: 'Nakit', type: 'cash', currency: 'TRY', openingBalance: 0 },
+    { id: 'acc_2', name: 'Axess Kart', type: 'credit', currency: 'TRY', openingBalance: 0 },
+  ];
+  const categories: Category[] = [
+    { id: 'cat_1', name: 'Market', icon: 'cart', color: '#10B981', kind: 'expense' },
+  ];
+
+  it('produces tab-separated rows, skips deleted items, and formats transfers', () => {
+    const txs: Transaction[] = [
+      {
+        id: 'tx_1',
+        type: 'expense',
+        amount: 45250,
+        date: '2025-06-01',
+        accountId: 'acc_1',
+        categoryId: 'cat_1',
+        payee: 'Migros',
+        note: 'Haftalık alışveriş',
+        createdAt: '2025-06-01T10:00:00.000Z',
+        updatedAt: '2025-06-01T10:00:00.000Z',
+      },
+      {
+        id: 'tx_2',
+        type: 'transfer',
+        amount: 100000,
+        date: '2025-06-02',
+        accountId: 'acc_1',
+        toAccountId: 'acc_2',
+        payee: 'Kart Borç Ödemesi',
+        createdAt: '2025-06-02T10:00:00.000Z',
+        updatedAt: '2025-06-02T10:00:00.000Z',
+      },
+      {
+        id: 'tx_3',
+        type: 'expense',
+        amount: 999,
+        date: '2025-06-03',
+        accountId: 'acc_1',
+        payee: 'Silinmiş',
+        createdAt: '2025-06-03T10:00:00.000Z',
+        updatedAt: '2025-06-03T10:00:00.000Z',
+        deletedAt: '2025-06-03T11:00:00.000Z',
+      },
+    ];
+
+    const tsv = exportTransactionsTSV(txs, accounts, categories);
+    const lines = tsv.split('\n');
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toBe('Tarih\tTür\tHesap\tKategori\tYer\tTutar (TL)\tNot');
+    expect(lines[1]).toBe('2025-06-01\tGider\tNakit\tMarket\tMigros\t452,50\tHaftalık alışveriş');
+    expect(lines[2]).toBe('2025-06-02\tTransfer\tNakit → Axess Kart\t\tKart Borç Ödemesi\t1000,00\t');
+    expect(tsv).not.toContain('Silinmiş');
+  });
+
+  it('neutralizes formula injection and preserves 7 columns when cells contain tabs or newlines', () => {
+    const txs: Transaction[] = [
+      {
+        id: 'tx_inj',
+        type: 'expense',
+        amount: 1200,
+        date: '2025-06-05',
+        accountId: 'acc_1',
+        payee: '=IMPORTXML("http://evil")',
+        note: '+1+1\tcol2\nline2',
+        createdAt: '2025-06-05T10:00:00.000Z',
+        updatedAt: '2025-06-05T10:00:00.000Z',
+      },
+      {
+        id: 'tx_inj2',
+        type: 'income',
+        amount: 3400,
+        date: '2025-06-06',
+        accountId: 'acc_1',
+        payee: '\t=SUM(A1:A2)',
+        note: '@HYPERLINK("x")',
+        createdAt: '2025-06-06T10:00:00.000Z',
+        updatedAt: '2025-06-06T10:00:00.000Z',
+      },
+    ];
+
+    const tsv = exportTransactionsTSV(txs, accounts, categories);
+    const lines = tsv.split('\n');
+    expect(lines).toHaveLength(3);
+
+    const row1Cols = (lines[1] ?? '').split('\t');
+    expect(row1Cols).toHaveLength(7);
+    expect(row1Cols[4]).toBe('\'=IMPORTXML("http://evil")');
+    expect(row1Cols[6]).toBe("'+1+1 col2 line2");
+
+    const row2Cols = (lines[2] ?? '').split('\t');
+    expect(row2Cols).toHaveLength(7);
+    expect(row2Cols[4]).toBe("' =SUM(A1:A2)");
+    expect(row2Cols[6]).toBe('\'@HYPERLINK("x")');
   });
 });
