@@ -71,7 +71,9 @@ async function initAutoSync() {
             const permission = await fileHandle.queryPermission(options);
 
             if (permission === 'granted') {
-                await loadFromFile();
+                const lastSync = localStorage.getItem('exp_last_sync');
+                if (lastSync) lastSyncDate = new Date(lastSync);
+                updateSyncStatus();
             } else {
                 // İzin düşmüşse
                 statusEl.innerHTML = '<i class="fa-solid fa-lock"></i> İzin Ver (Tıkla)';
@@ -89,8 +91,8 @@ async function initAutoSync() {
                 statusEl.onclick = async () => {
                     try {
                         if ((await fileHandle.requestPermission(options)) === 'granted') {
-                            await loadFromFile();
                             statusEl.onclick = null;
+                            await saveToFile();
                         } else {
                             statusEl.innerHTML = 'İzin Reddedildi';
                             statusEl.classList.add('permission-denied');
@@ -233,6 +235,7 @@ async function loadFromFile() {
 async function saveToFile() {
     const statusEl = document.getElementById('sync-status');
     if (!fileHandle || !statusEl) return;
+    if ((await fileHandle.queryPermission({ mode: 'readwrite' })) !== 'granted') return;
 
     statusEl.innerHTML = '<i class="fa-solid fa-pen-nib"></i> Kaydediliyor...';
 
@@ -263,26 +266,6 @@ async function saveToFile() {
         statusEl.classList.add('error');
     }
 }
-
-// Senkronizasyon dosyasını değiştir (Ayarlar'dan seçilebilir)
-window.changeSyncFile = async function () {
-    try {
-        [fileHandle] = await window.showOpenFilePicker({
-            types: [{
-                description: 'JSON Veritabanı',
-                accept: { 'application/json': ['.json'] }
-            }]
-        });
-        await saveHandle(fileHandle);
-        await loadFromFile();
-        showToast('Dosya Değiştirildi', 'Yeni yedek dosyası seçildi ve yüklendi.', 'success');
-    } catch (e) {
-        if (e.name !== 'AbortError') {
-            console.error('Dosya değiştirme hatası:', e);
-            showToast('Hata', 'Dosya seçilemedi.', 'error');
-        }
-    }
-};
 
 function updateSyncStatus(justSaved = false) {
     const statusEl = document.getElementById('sync-status');
@@ -2193,17 +2176,6 @@ function formatDateTR(iso) {
     const p = iso.slice(0, 10).split('-');
     if (p.length !== 3) return iso;
     return `${p[2]}.${p[1]}.${p[0]}`;
-}
-function saveData() {
-    localStorage.setItem('exp_logs', JSON.stringify(state.expenses));
-    localStorage.setItem('exp_cards', JSON.stringify(state.cards));
-    localStorage.setItem('exp_assets', JSON.stringify(state.assets));
-    localStorage.setItem('exp_methods', JSON.stringify(state.methods));
-    localStorage.setItem('exp_cats', JSON.stringify(state.categories));
-    localStorage.setItem('exp_merchants', JSON.stringify(state.merchants));
-    localStorage.setItem('exp_recurring_plans', JSON.stringify(state.recurringPlans));
-    localStorage.setItem('exp_recurring_income', JSON.stringify(state.recurringIncome));
-    localStorage.setItem('exp_balance_logs', JSON.stringify(state.balanceLogs));
 }
 function applyTheme() { document.body.className = state.isDark ? 'dark-theme' : ''; }
 function toggleTheme() {
