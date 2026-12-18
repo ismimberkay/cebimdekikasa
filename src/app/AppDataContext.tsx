@@ -153,6 +153,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     let active = true;
 
     const bootstrap = async () => {
+      if (typeof indexedDB === 'undefined') {
+        if (active && mountedRef.current) {
+          setLoading(false);
+        }
+        return;
+      }
       try {
         await seedDefaultData(db);
         const today = getTodayISO();
@@ -162,6 +168,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           requestPersistentStorage(),
         ]);
         await loadAll();
+      } catch {
+        return;
       } finally {
         if (active && mountedRef.current) {
           setLoading(false);
@@ -185,9 +193,16 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       }
       return merged;
     });
-    const updated = await updateSettingsRepo(db, patch);
-    if (mountedRef.current) {
-      setSettings(updated);
+    if (typeof indexedDB === 'undefined') {
+      return;
+    }
+    try {
+      const updated = await updateSettingsRepo(db, patch);
+      if (mountedRef.current) {
+        setSettings(updated);
+      }
+    } catch {
+      return;
     }
   }, []);
 

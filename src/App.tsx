@@ -1,237 +1,229 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownLeft,
   ArrowLeftRight,
-  ArrowUpRight,
+  BarChart3,
+  Calendar,
   CalendarClock,
   CreditCard,
-  Inbox,
   LayoutDashboard,
   PiggyBank,
   Settings,
-  Wallet,
+  Target,
 } from 'lucide-react';
-import { formatTRY } from './core/money';
-import type { Money } from './core/types';
-import {
-  AppShell,
-  Badge,
-  Button,
-  Card,
-  DateInput,
-  EmptyState,
-  Input,
-  Modal,
-  MoneyInput,
-  ProgressBar,
-  Select,
-  StatCard,
-  Tabs,
-  ToastProvider,
-  useToast,
-} from './ui';
-import type { NavItem } from './ui';
+import { AppDataProvider, useAppData } from './app/AppDataContext';
+import { useHashRouter } from './app/router';
+import type { RouteId } from './app/router';
+import type { Transaction } from './core/types';
+import { AccountsPage } from './features/accounts/AccountsPage';
+import { AnalysisPage } from './features/analysis/AnalysisPage';
+import { BudgetsPage } from './features/budgets/BudgetsPage';
+import { CalendarPage } from './features/calendar/CalendarPage';
+import { DashboardPage } from './features/dashboard/DashboardPage';
+import { OnboardingModal } from './features/onboarding/OnboardingModal';
+import { RecurringPage } from './features/recurring/RecurringPage';
+import { SavingsPage } from './features/savings/SavingsPage';
+import { SettingsPage } from './features/settings/SettingsPage';
+import { TransactionModal } from './features/transactions/TransactionModal';
+import { TransactionsPage } from './features/transactions/TransactionsPage';
+import { AppShell, ToastProvider } from './ui';
+import type { BackupBadgeInfo, NavItem } from './ui';
 
 const NAV_ITEMS: ReadonlyArray<NavItem> = [
   { id: 'dashboard', label: 'Özet', icon: <LayoutDashboard size={18} /> },
   { id: 'transactions', label: 'İşlemler', icon: <ArrowLeftRight size={18} /> },
-  { id: 'cards', label: 'Kartlar', icon: <CreditCard size={18} /> },
-  { id: 'savings', label: 'Birikim', icon: <PiggyBank size={18} /> },
-  {
-    id: 'recurring',
-    label: 'Planlar',
-    icon: <CalendarClock size={18} />,
-    mobileVisible: false,
-  },
-  {
-    id: 'settings',
-    label: 'Ayarlar',
-    icon: <Settings size={18} />,
-    mobileVisible: false,
-  },
+  { id: 'accounts', label: 'Hesaplar', icon: <CreditCard size={18} /> },
+  { id: 'budgets', label: 'Bütçeler', icon: <Target size={18} />, mobileVisible: false },
+  { id: 'recurring', label: 'Düzenli', icon: <CalendarClock size={18} />, mobileVisible: false },
+  { id: 'savings', label: 'Birikimler', icon: <PiggyBank size={18} />, mobileVisible: false },
+  { id: 'analysis', label: 'Analiz', icon: <BarChart3 size={18} />, mobileVisible: false },
+  { id: 'calendar', label: 'Takvim', icon: <Calendar size={18} />, mobileVisible: false },
+  { id: 'settings', label: 'Ayarlar', icon: <Settings size={18} />, mobileVisible: false },
 ];
 
-const PERIOD_TABS = [
-  { id: 'month', label: 'Bu Ay' },
-  { id: 'quarter', label: '3 Ay', badge: 3 },
-  { id: 'year', label: 'Yıllık' },
-];
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-const CATEGORY_OPTIONS = [
-  { value: 'market', label: 'Market' },
-  { value: 'faturalar', label: 'Faturalar' },
-  { value: 'ulasim', label: 'Ulaşım' },
-  { value: 'saglik', label: 'Sağlık' },
-];
+function getSystemTheme(): 'light' | 'dark' {
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return 'light';
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  const tag = target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+    return true;
+  }
+  return target.isContentEditable;
+}
 
 function AppContent() {
-  const { showToast } = useToast();
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
-  const [privacy, setPrivacy] = useState(false);
-  const [activeNavId, setActiveNavId] = useState('dashboard');
-  const [activeTab, setActiveTab] = useState('month');
-  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const { settings, loading, onboardingDone, updateAppSettings } = useAppData();
+  const { route, navigate } = useHashRouter();
 
-  const [amount, setAmount] = useState<Money | null>(150000);
-  const [title, setTitle] = useState('');
-  const [category, setCategory] = useState('market');
-  const [date, setDate] = useState('2026-04-15');
-  const [formError, setFormError] = useState<string | undefined>(undefined);
+  const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(() => getSystemTheme());
+  const [txModalOpen, setTxModalOpen] = useState(false);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [pendingSearchFocus, setPendingSearchFocus] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
+  const resolvedTheme: 'light' | 'dark' =
+    settings.theme === 'system' ? systemTheme : settings.theme;
 
   useEffect(() => {
-    document.documentElement.dataset.privacy = String(privacy);
-  }, [privacy]);
-
-  const handleQuickAddSubmit = () => {
-    if (amount === null || amount <= 0) {
-      setFormError('Lütfen geçerli bir tutar girin.');
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return;
     }
-    setFormError(undefined);
-    const savedAmount = amount;
-    setQuickAddOpen(false);
-    showToast({
-      message: `${formatTRY(savedAmount)} işlem kaydedildi.`,
-      tone: 'success',
-      action: {
-        label: 'Geri Al',
-        onClick: () => {
-          showToast({
-            message: 'İşlem geri alındı.',
-            tone: 'neutral',
-          });
-        },
-      },
-    });
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = (e: MediaQueryListEvent) => {
+      setSystemTheme(e.matches ? 'dark' : 'light');
+    };
+    mq.addEventListener('change', handleChange);
+    return () => {
+      mq.removeEventListener('change', handleChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = resolvedTheme;
+  }, [resolvedTheme]);
+
+  useEffect(() => {
+    document.documentElement.dataset.privacy = String(settings.privacy);
+  }, [settings.privacy]);
+
+  useEffect(() => {
+    if (pendingSearchFocus && route === 'transactions') {
+      searchInputRef.current?.focus();
+      setPendingSearchFocus(false);
+    }
+  }, [pendingSearchFocus, route]);
+
+  const showOnboarding = !loading && !onboardingDone && !txModalOpen;
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      if (isEditableTarget(event.target)) {
+        return;
+      }
+      if (txModalOpen || showOnboarding) {
+        return;
+      }
+      if (event.key === 'n' || event.key === 'N') {
+        event.preventDefault();
+        setEditingTx(null);
+        setTxModalOpen(true);
+      } else if (event.key === '/') {
+        event.preventDefault();
+        if (route === 'transactions') {
+          searchInputRef.current?.focus();
+        } else {
+          setPendingSearchFocus(true);
+          navigate('transactions');
+        }
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [txModalOpen, showOnboarding, route, navigate]);
+
+  const backupBadge = useMemo<BackupBadgeInfo>(() => {
+    if (!settings.lastBackupAt) {
+      return { label: 'Yedek Yok', tone: 'warning' };
+    }
+    const parsed = Date.parse(settings.lastBackupAt);
+    if (!Number.isFinite(parsed) || Date.now() - parsed > 14 * MS_PER_DAY) {
+      return { label: 'Yedek Eski', tone: 'warning' };
+    }
+    return { label: 'Yedek Güncel', tone: 'success' };
+  }, [settings.lastBackupAt]);
+
+  const openQuickAdd = () => {
+    setEditingTx(null);
+    setTxModalOpen(true);
+  };
+
+  const openEditTransaction = (tx: Transaction) => {
+    setEditingTx(tx);
+    setTxModalOpen(true);
+  };
+
+  const handleToggleTheme = () => {
+    const next = resolvedTheme === 'light' ? 'dark' : 'light';
+    void updateAppSettings({ theme: next });
+  };
+
+  const handleTogglePrivacy = () => {
+    void updateAppSettings({ privacy: !settings.privacy });
+  };
+
+  const renderPage = () => {
+    switch (route) {
+      case 'dashboard':
+        return (
+          <DashboardPage
+            onNavigate={navigate}
+            onQuickAdd={openQuickAdd}
+            onEditTransaction={openEditTransaction}
+          />
+        );
+      case 'transactions':
+        return (
+          <TransactionsPage
+            onQuickAdd={openQuickAdd}
+            onEditTransaction={openEditTransaction}
+            searchInputRef={searchInputRef}
+          />
+        );
+      case 'accounts':
+        return <AccountsPage />;
+      case 'budgets':
+        return <BudgetsPage />;
+      case 'recurring':
+        return <RecurringPage />;
+      case 'savings':
+        return <SavingsPage />;
+      case 'analysis':
+        return <AnalysisPage />;
+      case 'calendar':
+        return <CalendarPage />;
+      case 'settings':
+        return <SettingsPage />;
+    }
   };
 
   return (
     <AppShell
       navItems={NAV_ITEMS}
-      activeNavId={activeNavId}
-      onSelectNav={setActiveNavId}
-      onQuickAdd={() => setQuickAddOpen(true)}
-      theme={theme}
-      onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
-      privacy={privacy}
-      onTogglePrivacy={() => setPrivacy((prev) => !prev)}
-      backupBadge={{ label: 'Yedek Güncel', tone: 'success' }}
+      activeNavId={route}
+      onSelectNav={(id) => navigate(id as RouteId)}
+      onQuickAdd={openQuickAdd}
+      theme={resolvedTheme}
+      onToggleTheme={handleToggleTheme}
+      privacy={settings.privacy}
+      onTogglePrivacy={handleTogglePrivacy}
+      backupBadge={backupBadge}
     >
-      <div className="ck-stack">
-        <div className="ck-page-header">
-          <div>
-            <h1 className="ck-page-title">Genel Bakış</h1>
-            <p className="ck-page-subtitle">Sakin fintech tasarım sistemi ve bileşen vitrini</p>
-          </div>
-          <Tabs items={PERIOD_TABS} activeId={activeTab} onChange={setActiveTab} />
-        </div>
+      {renderPage()}
 
-        <div className="ck-grid-stats">
-          <StatCard
-            title="Net Varlık"
-            value={formatTRY(12845000)}
-            subtitle="Tüm hesaplar toplamı"
-            tone="brand"
-            icon={<Wallet size={18} />}
-            privateValue
-          />
-          <StatCard
-            title="Bu Ay Gelir"
-            value={formatTRY(4500000)}
-            subtitle="2 düzenli gelir"
-            tone="success"
-            icon={<ArrowDownLeft size={18} />}
-            privateValue
-          />
-          <StatCard
-            title="Bu Ay Gider"
-            value={formatTRY(1875050)}
-            subtitle="Bütçenin %62'si"
-            tone="danger"
-            icon={<ArrowUpRight size={18} />}
-            privateValue
-          />
-          <StatCard
-            title="Yaklaşan Ödemeler"
-            value={formatTRY(420000)}
-            subtitle="Önümüzdeki 7 gün"
-            tone="warning"
-            icon={<CalendarClock size={18} />}
-            privateValue
-          />
-        </div>
+      <OnboardingModal open={showOnboarding} />
 
-        <div className="ck-grid-2">
-          <Card title="Kategori Bütçeleri" action={<Badge tone="brand">Nisan</Badge>}>
-            <div className="ck-stack">
-              <ProgressBar label="Market" value={240000} max={400000} />
-              <ProgressBar label="Faturalar" value={170000} max={200000} />
-              <ProgressBar label="Dışarıda Yemek" value={230000} max={200000} />
-            </div>
-          </Card>
-
-          <Card title="Son İşlemler">
-            <EmptyState
-              icon={<Inbox size={22} />}
-              title="Henüz işlem yok"
-              description="İlk gelir veya gider kaydınızı ekleyerek bütçenizi takip etmeye başlayın."
-              action={{
-                label: 'İşlem Ekle',
-                onClick: () => setQuickAddOpen(true),
-              }}
-            />
-          </Card>
-        </div>
-      </div>
-
-      <Modal
-        open={quickAddOpen}
-        onClose={() => setQuickAddOpen(false)}
-        title="Hızlı İşlem Ekle"
-        size="sm"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setQuickAddOpen(false)}>
-              Vazgeç
-            </Button>
-            <Button variant="primary" onClick={handleQuickAddSubmit}>
-              Kaydet
-            </Button>
-          </>
-        }
-      >
-        <div className="ck-stack">
-          <MoneyInput
-            label="Tutar"
-            value={amount}
-            onChange={setAmount}
-            error={formError}
-            hint="Örn. 1.500 veya 12,50"
-            required
-          />
-          <Input
-            label="Açıklama"
-            placeholder="Örn. Haftalık market alışverişi"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          <Select
-            label="Kategori"
-            options={CATEGORY_OPTIONS}
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-          />
-          <DateInput
-            label="Tarih"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
-        </div>
-      </Modal>
+      <TransactionModal
+        open={txModalOpen}
+        onClose={() => {
+          setTxModalOpen(false);
+          setEditingTx(null);
+        }}
+        editingTransaction={editingTx}
+      />
     </AppShell>
   );
 }
@@ -239,7 +231,9 @@ function AppContent() {
 export function App() {
   return (
     <ToastProvider>
-      <AppContent />
+      <AppDataProvider>
+        <AppContent />
+      </AppDataProvider>
     </ToastProvider>
   );
 }
