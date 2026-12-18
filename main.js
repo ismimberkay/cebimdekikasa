@@ -2534,11 +2534,11 @@ function guessBackupMoneyUnit(data) {
     if (values.length === 0) return 'kurus';
     const sorted = values.slice().sort((a, b) => a - b);
     const median = sorted[Math.floor(sorted.length / 2)];
-    const hasFraction = values.some(v => !Number.isInteger(v));
+    const max = sorted[sorted.length - 1];
+    const fractionRatio = values.filter(v => !Number.isInteger(v)).length / values.length;
 
-    if (hasFraction) return median >= 10000 ? 'unknown' : 'tl';
-    if (median >= 10000) return 'kurus';
-    if (median < 100) return 'tl';
+    if (fractionRatio >= 0.2 && max < 1000000) return 'tl';
+    if (fractionRatio === 0 && median >= 10000 && values.length >= 5) return 'kurus';
     return 'unknown';
 }
 
