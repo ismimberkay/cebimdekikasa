@@ -14,7 +14,7 @@ import {
 import { getTodayISO, useAppData } from '../../app/AppDataContext';
 import { addMonthsClamped, formatISODate, getYearMonth, isValidISODate, parseISODate } from '../../core/dates';
 import { formatTRY } from '../../core/money';
-import type { Account, AccountType, Money, YearMonth } from '../../core/types';
+import type { Account, AccountType, CreditCardTheme, Money, YearMonth } from '../../core/types';
 import { db } from '../../data/db';
 import {
   archiveAccount,
@@ -37,6 +37,19 @@ import {
   Select,
   useToast,
 } from '../../ui';
+import { CreditCardVisual } from './CreditCardVisual';
+
+export interface AccountsPageProps {
+  onQuickAddForCard?: (accountId: string) => void;
+}
+
+const CARD_THEME_OPTIONS: ReadonlyArray<{ value: CreditCardTheme; label: string }> = [
+  { value: 'navy', label: 'Lacivert' },
+  { value: 'slate', label: 'Antrasit' },
+  { value: 'emerald', label: 'Zümrüt' },
+  { value: 'crimson', label: 'Bordo' },
+  { value: 'violet', label: 'Mor' },
+];
 
 const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   cash: 'Nakit',
@@ -85,6 +98,7 @@ interface AccountFormErrors {
   cutoffDay?: string;
   dueOffsetDays?: string;
   last4?: string;
+  expiry?: string;
 }
 
 interface PayDebtErrors {
@@ -93,7 +107,7 @@ interface PayDebtErrors {
   date?: string;
 }
 
-export function AccountsPage() {
+export function AccountsPage({ onQuickAddForCard }: AccountsPageProps = {}) {
   const { accounts, activeAccounts, transactions, refresh } = useAppData();
   const { showToast } = useToast();
 
@@ -111,6 +125,8 @@ export function AccountsPage() {
   const [dueOffsetDays, setDueOffsetDays] = useState('10');
   const [brand, setBrand] = useState('');
   const [last4, setLast4] = useState('');
+  const [expiry, setExpiry] = useState('');
+  const [cardTheme, setCardTheme] = useState<CreditCardTheme>('navy');
   const [formErrors, setFormErrors] = useState<AccountFormErrors>({});
 
   const [payDebtCard, setPayDebtCard] = useState<Account | null>(null);
@@ -149,16 +165,18 @@ export function AccountsPage() {
     [activeAccounts],
   );
 
-  const openCreateModal = () => {
+  const openCreateModal = (initialType: AccountType = 'bank') => {
     setEditingAccount(null);
     setName('');
-    setType('bank');
+    setType(initialType);
     setOpeningBalance(0);
     setCreditLimit(null);
     setCutoffDay('1');
     setDueOffsetDays('10');
     setBrand('');
     setLast4('');
+    setExpiry('');
+    setCardTheme('navy');
     setFormErrors({});
     setFormOpen(true);
   };
@@ -173,6 +191,8 @@ export function AccountsPage() {
     setDueOffsetDays(String(acc.credit?.dueOffsetDays ?? 10));
     setBrand(acc.credit?.brand ?? '');
     setLast4(acc.credit?.last4 ?? '');
+    setExpiry(acc.credit?.expiry ?? '');
+    setCardTheme(acc.credit?.theme ?? 'navy');
     setFormErrors({});
     setFormOpen(true);
   };
@@ -197,6 +217,7 @@ export function AccountsPage() {
     const parsedCutoff = Number.parseInt(cutoffDay, 10);
     const parsedDue = Number.parseInt(dueOffsetDays, 10);
     const trimmedLast4 = last4.trim();
+    const trimmedExpiry = expiry.trim();
 
     if (type === 'credit') {
       if (creditLimit === null || creditLimit < 0) {
@@ -210,6 +231,9 @@ export function AccountsPage() {
       }
       if (trimmedLast4.length > 0 && !/^\d{4}$/.test(trimmedLast4)) {
         errs.last4 = 'Son 4 hane yalnızca 4 rakamdan oluşmalıdır.';
+      }
+      if (trimmedExpiry.length > 7) {
+        errs.expiry = 'Son kullanma tarihi en fazla 7 karakter olabilir (AA/YY).';
       }
     }
 
@@ -228,6 +252,8 @@ export function AccountsPage() {
               dueOffsetDays: parsedDue,
               ...(brand.trim().length > 0 ? { brand: brand.trim() } : {}),
               ...(trimmedLast4.length > 0 ? { last4: trimmedLast4 } : {}),
+              ...(trimmedExpiry.length > 0 ? { expiry: trimmedExpiry } : {}),
+              theme: cardTheme,
             }
           : undefined;
 
@@ -371,7 +397,11 @@ export function AccountsPage() {
               {showArchived ? 'Arşivi Gizle' : `Arşiv (${archivedCount})`}
             </Button>
           )}
-          <Button variant="primary" size="sm" onClick={openCreateModal}>
+          <Button variant="secondary" size="sm" onClick={() => openCreateModal('credit')}>
+            <Plus size={16} aria-hidden="true" />
+            <span>Kredi Kartı Ekle</span>
+          </Button>
+          <Button variant="primary" size="sm" onClick={() => openCreateModal('bank')}>
             <Plus size={16} aria-hidden="true" />
             <span>Yeni Hesap</span>
           </Button>
@@ -468,7 +498,7 @@ export function AccountsPage() {
             icon={<Wallet size={22} />}
             title="Aktif hesap bulunamadı"
             description="Nakit, banka veya kredi kartı ekleyerek bakiyelerinizi takip edin."
-            action={{ label: 'Yeni Hesap Ekle', onClick: openCreateModal }}
+            action={{ label: 'Yeni Hesap Ekle', onClick: () => openCreateModal('bank') }}
           />
         </Card>
       )}
@@ -508,72 +538,91 @@ export function AccountsPage() {
             </div>
           }
         >
-          <div className="ck-stack">
-            <div className="ck-row">
-              <Badge tone="brand">{activeCard.name}</Badge>
-              {activeCard.credit?.last4 && (
-                <Badge tone="neutral">•••• {activeCard.credit.last4}</Badge>
-              )}
-              <span className="ck-muted num">
-                Dönem: {cardStatement.periodStart} – {cardStatement.periodEnd}
-              </span>
-              <span className="ck-muted num">Son Ödeme: {cardStatement.dueDate}</span>
-            </div>
+          <div className="ck-cc-statement-layout">
+            <CreditCardVisual
+              account={activeCard}
+              availableLimit={cardStatement.availableLimit}
+              usedDebt={cardStatement.totalDebt}
+            />
 
-            <div className="ck-kv-grid ck-kv-grid--3">
-              <div className="ck-kv">
-                <span className="ck-kv__label">Devreden Borç</span>
-                <span className="ck-kv__value num privacy-blur">
-                  {formatTRY(cardStatement.previousBalance)}
+            <div className="ck-stack ck-cc-statement-details">
+              <div className="ck-row">
+                <Badge tone="brand">{activeCard.name}</Badge>
+                {activeCard.credit?.last4 && (
+                  <Badge tone="neutral">•••• {activeCard.credit.last4}</Badge>
+                )}
+                <span className="ck-muted num">
+                  Dönem: {cardStatement.periodStart} – {cardStatement.periodEnd}
                 </span>
+                <span className="ck-muted num">Son Ödeme: {cardStatement.dueDate}</span>
               </div>
-              <div className="ck-kv">
-                <span className="ck-kv__label">Dönem Harcaması</span>
-                <span className="ck-kv__value num privacy-blur">
-                  {formatTRY(cardStatement.periodExpenses)}
-                </span>
-              </div>
-              <div className="ck-kv">
-                <span className="ck-kv__label">Dönem Ödemesi</span>
-                <span className="ck-kv__value num privacy-blur">
-                  {formatTRY(cardStatement.periodPayments)}
-                </span>
-              </div>
-              <div className="ck-kv">
-                <span className="ck-kv__label">Ekstre Borcu</span>
-                <span className="ck-kv__value ck-amount--expense num privacy-blur">
-                  {formatTRY(cardStatement.statementDebt)}
-                </span>
-              </div>
-              <div className="ck-kv">
-                <span className="ck-kv__label">Güncel Toplam Borç</span>
-                <span className="ck-kv__value num privacy-blur">
-                  {formatTRY(cardStatement.totalDebt)}
-                </span>
-              </div>
-              <div className="ck-kv">
-                <span className="ck-kv__label">Kullanılabilir Limit</span>
-                <span className="ck-kv__value ck-amount--income num privacy-blur">
-                  {formatTRY(cardStatement.availableLimit)}
-                </span>
-              </div>
-            </div>
 
-            <div className="ck-row">
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() =>
-                  openPayDebtModal(
-                    activeCard,
-                    cardStatement.statementDebt > 0
-                      ? cardStatement.statementDebt
-                      : cardStatement.totalDebt,
-                  )
-                }
-              >
-                Borç Öde
-              </Button>
+              <div className="ck-kv-grid ck-kv-grid--3">
+                <div className="ck-kv">
+                  <span className="ck-kv__label">Devreden Borç</span>
+                  <span className="ck-kv__value num privacy-blur">
+                    {formatTRY(cardStatement.previousBalance)}
+                  </span>
+                </div>
+                <div className="ck-kv">
+                  <span className="ck-kv__label">Dönem Harcaması</span>
+                  <span className="ck-kv__value num privacy-blur">
+                    {formatTRY(cardStatement.periodExpenses)}
+                  </span>
+                </div>
+                <div className="ck-kv">
+                  <span className="ck-kv__label">Dönem Ödemesi</span>
+                  <span className="ck-kv__value num privacy-blur">
+                    {formatTRY(cardStatement.periodPayments)}
+                  </span>
+                </div>
+                <div className="ck-kv">
+                  <span className="ck-kv__label">Ekstre Borcu</span>
+                  <span className="ck-kv__value ck-amount--expense num privacy-blur">
+                    {formatTRY(cardStatement.statementDebt)}
+                  </span>
+                </div>
+                <div className="ck-kv">
+                  <span className="ck-kv__label">Güncel Toplam Borç</span>
+                  <span className="ck-kv__value num privacy-blur">
+                    {formatTRY(cardStatement.totalDebt)}
+                  </span>
+                </div>
+                <div className="ck-kv">
+                  <span className="ck-kv__label">Kullanılabilir Limit</span>
+                  <span className="ck-kv__value ck-amount--income num privacy-blur">
+                    {formatTRY(cardStatement.availableLimit)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="ck-row">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() =>
+                    openPayDebtModal(
+                      activeCard,
+                      cardStatement.statementDebt > 0
+                        ? cardStatement.statementDebt
+                        : cardStatement.totalDebt,
+                    )
+                  }
+                >
+                  Borç Öde
+                </Button>
+                {onQuickAddForCard && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onQuickAddForCard(activeCard.id)}
+                  >
+                    <Plus size={15} aria-hidden="true" />
+                    <span>Bu Karta Harcama / Taksit Ekle</span>
+                  </Button>
+                )}
+              </div>
+
               <span className="ck-muted">
                 Kesim günü: Her ayın {parseISODate(cardStatement.periodEnd).day}. günü · Hafta sonu
                 ve resmi tatillerde son ödeme bir sonraki iş gününe kayar.
@@ -667,6 +716,34 @@ export function AccountsPage() {
                   onChange={(e) => setLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
                   error={formErrors.last4}
                 />
+              </div>
+              <div className="ck-form-grid ck-form-grid--2">
+                <Input
+                  label="Son Kullanma (AA/YY)"
+                  placeholder="12/28"
+                  maxLength={7}
+                  value={expiry}
+                  onChange={(e) => setExpiry(e.target.value.slice(0, 7))}
+                  error={formErrors.expiry}
+                />
+                <div className="ck-field">
+                  <span className="ck-field__label">Kart Rengi</span>
+                  <div className="ck-cc-swatches" role="group" aria-label="Kart Rengi">
+                    {CARD_THEME_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        className={`ck-cc-swatch ck-cc-swatch--${opt.value}${
+                          cardTheme === opt.value ? ' ck-cc-swatch--active' : ''
+                        }`}
+                        aria-label={opt.label}
+                        aria-pressed={cardTheme === opt.value}
+                        title={opt.label}
+                        onClick={() => setCardTheme(opt.value)}
+                      />
+                    ))}
+                  </div>
+                </div>
               </div>
             </>
           )}

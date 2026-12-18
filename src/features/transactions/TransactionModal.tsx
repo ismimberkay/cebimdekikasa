@@ -16,6 +16,7 @@ export interface TransactionModalProps {
   onClose: () => void;
   editingTransaction?: Transaction | null;
   defaultType?: TransactionType;
+  defaultAccountId?: string;
 }
 
 const TYPE_TABS = [
@@ -37,6 +38,7 @@ export function TransactionModal({
   onClose,
   editingTransaction = null,
   defaultType = 'expense',
+  defaultAccountId,
 }: TransactionModalProps) {
   const { accounts, activeAccounts, categories, refresh } = useAppData();
   const { showToast } = useToast();
@@ -89,14 +91,18 @@ export function TransactionModal({
       setNote(editingTransaction.note ?? '');
       setInstallmentCount('1');
     } else {
-      const firstAccount = activeAccounts[0]?.id ?? '';
-      const secondAccount = activeAccounts[1]?.id ?? '';
+      const preferredAccount =
+        defaultAccountId && activeAccounts.some((acc) => acc.id === defaultAccountId)
+          ? defaultAccountId
+          : (activeAccounts[0]?.id ?? '');
+      const secondAccount =
+        activeAccounts.find((acc) => acc.id !== preferredAccount)?.id ?? '';
       const defaultCat = categories.find(
         (c) => c.kind === (defaultType === 'income' ? 'income' : 'expense'),
       )?.id;
       setType(defaultType);
       setAmount(null);
-      setAccountId(firstAccount);
+      setAccountId(preferredAccount);
       setToAccountId(secondAccount);
       setCategoryId(defaultType === 'transfer' ? '' : (defaultCat ?? ''));
       setDate(getTodayISO());
@@ -104,7 +110,7 @@ export function TransactionModal({
       setNote('');
       setInstallmentCount('1');
     }
-  }, [open, editingTransaction, defaultType, activeAccounts, categories]);
+  }, [open, editingTransaction, defaultType, defaultAccountId, activeAccounts, categories]);
 
   const selectedAccount = useMemo(
     () => selectableAccounts.find((a) => a.id === accountId),

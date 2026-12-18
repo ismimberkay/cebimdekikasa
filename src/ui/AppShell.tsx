@@ -8,6 +8,8 @@ import { Button } from './Button';
 export interface NavItem {
   id: string;
   label: string;
+  shortLabel?: string;
+  ariaLabel?: string;
   icon: ReactNode;
   mobileVisible?: boolean;
 }
@@ -105,6 +107,7 @@ export function AppShell({
                 key={item.id}
                 type="button"
                 className="ck-sidebar__item"
+                aria-label={item.ariaLabel}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => onSelectNav(item.id)}
               >
@@ -200,7 +203,7 @@ export function AppShell({
               onClick={() => onSelectNav(item.id)}
             >
               <span aria-hidden="true">{item.icon}</span>
-              <span className="ck-bottomnav__label">{item.label}</span>
+              <span className="ck-bottomnav__label">{item.shortLabel ?? item.label}</span>
             </button>
           );
         })}
@@ -225,7 +228,7 @@ export function AppShell({
               onClick={() => onSelectNav(item.id)}
             >
               <span aria-hidden="true">{item.icon}</span>
-              <span className="ck-bottomnav__label">{item.label}</span>
+              <span className="ck-bottomnav__label">{item.shortLabel ?? item.label}</span>
             </button>
           );
         })}
