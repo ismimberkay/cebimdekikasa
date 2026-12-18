@@ -1,12 +1,15 @@
-import { useMemo } from 'react';
+import { useId, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
   CalendarClock,
+  Check,
   Compass,
   CreditCard,
   Inbox,
   PieChart,
+  Plus,
   Wallet,
   X,
 } from 'lucide-react';
@@ -19,10 +22,17 @@ import {
   daysInMonth,
   formatISODate,
   getYearMonth,
+  isValidISODate,
   parseISODate,
 } from '../../core/dates';
 import { calculateCashback, formatTRY } from '../../core/money';
 import type { Money, Transaction } from '../../core/types';
+import { db } from '../../data/db';
+import {
+  createCategory,
+  createInstallments,
+  createTransaction,
+} from '../../data/repositories';
 import { evaluateBudgets } from '../../domain/budget';
 import { calculateNetWorth, calculatePeriodCashflow } from '../../domain/ledger';
 import { calculatePortfolio } from '../../domain/portfolio';
@@ -32,12 +42,18 @@ import {
   BarChart,
   Button,
   Card,
+  DateInput,
   DonutChart,
   EmptyState,
+  Input,
+  MoneyInput,
   ProgressBar,
+  Select,
   StatCard,
+  useToast,
 } from '../../ui';
 import type { BarChartDatum, DonutSlice } from '../../ui';
+import { getPayeeSuggestions } from '../transactions/payeeSuggestions';
 
 export interface DashboardPageProps {
   onNavigate: (route: RouteId) => void;
@@ -70,6 +86,13 @@ interface UpcomingItem {
   subtitle: string;
 }
 
+interface QuickExpenseErrors {
+  amount?: string;
+  accountId?: string;
+  date?: string;
+  installmentCount?: string;
+}
+
 export function DashboardPage({
   onNavigate,
   onQuickAdd,
@@ -78,6 +101,7 @@ export function DashboardPage({
 }: DashboardPageProps) {
   const {
     accounts,
+    activeAccounts,
     categories,
     transactions,
     recurringRules,
@@ -88,11 +112,160 @@ export function DashboardPage({
     onboardingDone,
     tourDismissed,
     dismissTour,
+    refresh,
   } = useAppData();
+  const { showToast } = useToast();
+  const quickPayeeListId = useId();
 
   const today = useMemo(() => getTodayISO(), []);
   const currentYM = useMemo(() => getYearMonth(today), [today]);
   const { year: curYear, month: curMonth } = useMemo(() => parseISODate(today), [today]);
+
+  const [quickPayee, setQuickPayee] = useState('');
+  const [quickAmount, setQuickAmount] = useState<Money | null>(null);
+  const [quickAccountId, setQuickAccountId] = useState('');
+  const [quickCategoryId, setQuickCategoryId] = useState('');
+  const [quickDate, setQuickDate] = useState(() => getTodayISO());
+  const [quickInstallments, setQuickInstallments] = useState('1');
+  const [quickErrors, setQuickErrors] = useState<QuickExpenseErrors>({});
+  const [quickSaving, setQuickSaving] = useState(false);
+
+  const [addingQuickCat, setAddingQuickCat] = useState(false);
+  const [newQuickCatName, setNewQuickCatName] = useState('');
+  const [newQuickCatError, setNewQuickCatError] = useState<string | undefined>(undefined);
+  const [savingQuickCat, setSavingQuickCat] = useState(false);
+
+  const expenseCategories = useMemo(
+    () => categories.filter((c) => c.kind === 'expense'),
+    [categories],
+  );
+  const payeeSuggestions = useMemo(() => getPayeeSuggestions(transactions), [transactions]);
+
+  const effectiveQuickAccountId = useMemo(() => {
+    if (quickAccountId && activeAccounts.some((a) => a.id === quickAccountId)) {
+      return quickAccountId;
+    }
+    return activeAccounts[0]?.id ?? '';
+  }, [quickAccountId, activeAccounts]);
+
+  const effectiveQuickCategoryId = useMemo(() => {
+    if (quickCategoryId && expenseCategories.some((c) => c.id === quickCategoryId)) {
+      return quickCategoryId;
+    }
+    return expenseCategories[0]?.id ?? '';
+  }, [quickCategoryId, expenseCategories]);
+
+  const selectedQuickAccount = useMemo(
+    () => activeAccounts.find((a) => a.id === effectiveQuickAccountId),
+    [activeAccounts, effectiveQuickAccountId],
+  );
+  const showQuickInstallments = selectedQuickAccount?.type === 'credit';
+
+  const handleQuickAddCategory = async () => {
+    const trimmed = newQuickCatName.trim();
+    if (trimmed.length === 0) {
+      setNewQuickCatError('Kategori adı girin.');
+      return;
+    }
+    setNewQuickCatError(undefined);
+    setSavingQuickCat(true);
+    try {
+      const created = await createCategory(db, {
+        name: trimmed,
+        kind: 'expense',
+        color: '#3B82F6',
+        icon: 'tag',
+      });
+      await refresh();
+      setQuickCategoryId(created.id);
+      setNewQuickCatName('');
+      setAddingQuickCat(false);
+      showToast({ message: `"${created.name}" kategorisi eklendi.`, tone: 'success' });
+    } catch (err) {
+      setNewQuickCatError(
+        err instanceof Error && err.message.includes('already exists')
+          ? 'Bu kategori zaten mevcut.'
+          : 'Kategori eklenemedi.',
+      );
+    } finally {
+      setSavingQuickCat(false);
+    }
+  };
+
+  const handleQuickExpenseSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    const errs: QuickExpenseErrors = {};
+
+    if (quickAmount === null || !Number.isFinite(quickAmount) || quickAmount <= 0) {
+      errs.amount = 'Geçerli bir tutar girin.';
+    }
+    if (!effectiveQuickAccountId) {
+      errs.accountId = 'Hesap veya kart seçin.';
+    }
+    if (!isValidISODate(quickDate)) {
+      errs.date = 'Geçerli bir tarih girin.';
+    }
+    const parsedInst = Number.parseInt(quickInstallments, 10);
+    if (
+      showQuickInstallments &&
+      (!Number.isInteger(parsedInst) || parsedInst < 1 || parsedInst > 24)
+    ) {
+      errs.installmentCount = 'Taksit 1–24 arası olmalıdır.';
+    }
+
+    if (Object.keys(errs).length > 0) {
+      setQuickErrors(errs);
+      return;
+    }
+
+    setQuickErrors({});
+    setQuickSaving(true);
+    try {
+      const safeAmount = quickAmount as Money;
+      const trimmedPayee = quickPayee.trim();
+
+      if (showQuickInstallments && parsedInst > 1) {
+        await createInstallments(db, {
+          totalAmount: safeAmount,
+          count: parsedInst,
+          startDate: quickDate,
+          accountId: effectiveQuickAccountId,
+          ...(effectiveQuickCategoryId ? { categoryId: effectiveQuickCategoryId } : {}),
+          ...(trimmedPayee.length > 0 ? { payee: trimmedPayee } : {}),
+        });
+        await refresh();
+        showToast({
+          message: `${parsedInst} taksit (${formatTRY(safeAmount)}) kaydedildi.`,
+          tone: 'success',
+        });
+      } else {
+        await createTransaction(db, {
+          type: 'expense',
+          amount: safeAmount,
+          date: quickDate,
+          accountId: effectiveQuickAccountId,
+          ...(effectiveQuickCategoryId ? { categoryId: effectiveQuickCategoryId } : {}),
+          ...(trimmedPayee.length > 0 ? { payee: trimmedPayee } : {}),
+        });
+        await refresh();
+        showToast({
+          message: `${formatTRY(safeAmount)} harcama kaydedildi.`,
+          tone: 'success',
+        });
+      }
+
+      setQuickPayee('');
+      setQuickAmount(null);
+      setQuickInstallments('1');
+    } catch (err) {
+      showToast({
+        message: err instanceof Error ? err.message : 'Harcama kaydedilemedi.',
+        tone: 'danger',
+      });
+    } finally {
+      setQuickSaving(false);
+    }
+  };
 
   const monthStart = formatISODate(curYear, curMonth, 1);
   const monthEnd = formatISODate(curYear, curMonth, daysInMonth(curYear, curMonth));
@@ -347,6 +520,151 @@ export function DashboardPage({
         />
       </div>
 
+      <Card title="Hızlı Harcama Ekle" compact>
+        <form className="ck-stack" onSubmit={(e) => void handleQuickExpenseSubmit(e)} noValidate>
+          <div className="ck-quick-expense-grid">
+            <Input
+              label="Harcama Yeri"
+              placeholder="Örn. Migros, Kahve"
+              value={quickPayee}
+              list={quickPayeeListId}
+              onChange={(e) => setQuickPayee(e.target.value)}
+            />
+            <MoneyInput
+              label="Tutar"
+              value={quickAmount}
+              onChange={(val) => {
+                setQuickAmount(val);
+                if (quickErrors.amount) {
+                  setQuickErrors((prev) => ({ ...prev, amount: undefined }));
+                }
+              }}
+              error={quickErrors.amount}
+              required
+            />
+            <Select
+              label="Hesap / Kart"
+              options={activeAccounts.map((a) => ({ value: a.id, label: a.name }))}
+              value={effectiveQuickAccountId}
+              onChange={(e) => {
+                setQuickAccountId(e.target.value);
+                setQuickInstallments('1');
+              }}
+              error={quickErrors.accountId}
+              placeholder="Hesap seçin"
+            />
+            <div className="ck-cat-select-row">
+              <Select
+                label="Kategori"
+                options={expenseCategories.map((c) => ({ value: c.id, label: c.name }))}
+                value={effectiveQuickCategoryId}
+                onChange={(e) => setQuickCategoryId(e.target.value)}
+                placeholder="Kategori seçin"
+              />
+              <button
+                type="button"
+                className="ck-cat-add-trigger"
+                aria-label="Hızlı yeni kategori ekle"
+                aria-expanded={addingQuickCat}
+                title="Yeni kategori ekle"
+                onClick={() => {
+                  setAddingQuickCat((prev) => !prev);
+                  setNewQuickCatError(undefined);
+                }}
+              >
+                <Plus size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <DateInput
+              label="Tarih"
+              value={quickDate}
+              onChange={(e) => setQuickDate(e.target.value)}
+              error={quickErrors.date}
+            />
+            {showQuickInstallments && (
+              <Input
+                label="Taksit (1–24)"
+                type="number"
+                min={1}
+                max={24}
+                value={quickInstallments}
+                onChange={(e) => setQuickInstallments(e.target.value)}
+                error={quickErrors.installmentCount}
+              />
+            )}
+          </div>
+
+          <datalist id={quickPayeeListId}>
+            {payeeSuggestions.map((item) => (
+              <option key={item} value={item} />
+            ))}
+          </datalist>
+
+          {addingQuickCat && (
+            <div className="ck-inline-cat-add">
+              <div className="ck-inline-cat-add__row">
+                <input
+                  type="text"
+                  className="ck-field__control"
+                  aria-label="Hızlı yeni kategori adı"
+                  placeholder="Yeni gider kategorisi adı"
+                  value={newQuickCatName}
+                  onChange={(e) => {
+                    setNewQuickCatName(e.target.value);
+                    if (newQuickCatError) {
+                      setNewQuickCatError(undefined);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleQuickAddCategory();
+                    } else if (e.key === 'Escape') {
+                      setAddingQuickCat(false);
+                    }
+                  }}
+                />
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={savingQuickCat}
+                  onClick={() => void handleQuickAddCategory()}
+                >
+                  <Check size={14} aria-hidden="true" />
+                  <span>Ekle</span>
+                </Button>
+                <button
+                  type="button"
+                  className="ck-icon-btn"
+                  aria-label="Hızlı kategori eklemeyi kapat"
+                  onClick={() => {
+                    setAddingQuickCat(false);
+                    setNewQuickCatError(undefined);
+                  }}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
+              {newQuickCatError && (
+                <span className="ck-field__error" role="alert">
+                  {newQuickCatError}
+                </span>
+              )}
+            </div>
+          )}
+
+          <div className="ck-quick-expense-footer">
+            <span className="ck-muted">
+              Gelir veya transfer için üstteki &ldquo;Yeni İşlem&rdquo; düğmesini ya da N tuşunu
+              kullanabilirsiniz.
+            </span>
+            <Button type="submit" variant="primary" size="sm" disabled={quickSaving}>
+              Kaydet
+            </Button>
+          </div>
+        </form>
+      </Card>
+
       <div className="ck-grid-2">
         <Card
           title="Son 6 Ay Gelir ve Gider"
@@ -408,6 +726,151 @@ export function DashboardPage({
           )}
         </Card>
       </div>
+
+      <Card title="Hızlı Harcama Ekle" compact>
+        <form className="ck-stack" onSubmit={(e) => void handleQuickExpenseSubmit(e)} noValidate>
+          <div className="ck-quick-expense-grid">
+            <Input
+              label="Harcama Yeri"
+              placeholder="Örn. Migros, Kahve"
+              value={quickPayee}
+              list={quickPayeeListId}
+              onChange={(e) => setQuickPayee(e.target.value)}
+            />
+            <MoneyInput
+              label="Tutar"
+              value={quickAmount}
+              onChange={(val) => {
+                setQuickAmount(val);
+                if (quickErrors.amount) {
+                  setQuickErrors((prev) => ({ ...prev, amount: undefined }));
+                }
+              }}
+              error={quickErrors.amount}
+              required
+            />
+            <Select
+              label="Hesap / Kart"
+              options={activeAccounts.map((a) => ({ value: a.id, label: a.name }))}
+              value={effectiveQuickAccountId}
+              onChange={(e) => {
+                setQuickAccountId(e.target.value);
+                setQuickInstallments('1');
+              }}
+              error={quickErrors.accountId}
+              placeholder="Hesap seçin"
+            />
+            <div className="ck-cat-select-row">
+              <Select
+                label="Kategori"
+                options={expenseCategories.map((c) => ({ value: c.id, label: c.name }))}
+                value={effectiveQuickCategoryId}
+                onChange={(e) => setQuickCategoryId(e.target.value)}
+                placeholder="Kategori seçin"
+              />
+              <button
+                type="button"
+                className="ck-cat-add-trigger"
+                aria-label="Hızlı yeni kategori ekle"
+                aria-expanded={addingQuickCat}
+                title="Yeni kategori ekle"
+                onClick={() => {
+                  setAddingQuickCat((prev) => !prev);
+                  setNewQuickCatError(undefined);
+                }}
+              >
+                <Plus size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <DateInput
+              label="Tarih"
+              value={quickDate}
+              onChange={(e) => setQuickDate(e.target.value)}
+              error={quickErrors.date}
+            />
+            {showQuickInstallments && (
+              <Input
+                label="Taksit (1–24)"
+                type="number"
+                min={1}
+                max={24}
+                value={quickInstallments}
+                onChange={(e) => setQuickInstallments(e.target.value)}
+                error={quickErrors.installmentCount}
+              />
+            )}
+          </div>
+
+          <datalist id={quickPayeeListId}>
+            {payeeSuggestions.map((item) => (
+              <option key={item} value={item} />
+            ))}
+          </datalist>
+
+          {addingQuickCat && (
+            <div className="ck-inline-cat-add">
+              <div className="ck-inline-cat-add__row">
+                <input
+                  type="text"
+                  className="ck-field__control"
+                  aria-label="Hızlı yeni kategori adı"
+                  placeholder="Yeni gider kategorisi adı"
+                  value={newQuickCatName}
+                  onChange={(e) => {
+                    setNewQuickCatName(e.target.value);
+                    if (newQuickCatError) {
+                      setNewQuickCatError(undefined);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleQuickAddCategory();
+                    } else if (e.key === 'Escape') {
+                      setAddingQuickCat(false);
+                    }
+                  }}
+                />
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={savingQuickCat}
+                  onClick={() => void handleQuickAddCategory()}
+                >
+                  <Check size={14} aria-hidden="true" />
+                  <span>Ekle</span>
+                </Button>
+                <button
+                  type="button"
+                  className="ck-icon-btn"
+                  aria-label="Hızlı kategori eklemeyi kapat"
+                  onClick={() => {
+                    setAddingQuickCat(false);
+                    setNewQuickCatError(undefined);
+                  }}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
+              {newQuickCatError && (
+                <span className="ck-field__error" role="alert">
+                  {newQuickCatError}
+                </span>
+              )}
+            </div>
+          )}
+
+          <div className="ck-quick-expense-footer">
+            <span className="ck-muted">
+              Gelir veya transfer için üstteki &ldquo;Yeni İşlem&rdquo; düğmesini ya da N tuşunu
+              kullanabilirsiniz.
+            </span>
+            <Button type="submit" variant="primary" size="sm" disabled={quickSaving}>
+              Kaydet
+            </Button>
+          </div>
+        </form>
+      </Card>
 
       <div className="ck-grid-2">
         <Card
