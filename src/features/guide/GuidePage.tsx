@@ -56,8 +56,8 @@ const FAQ_ITEMS: ReadonlyArray<FaqItem> = [
     id: 'card-cvc',
     question: 'Kart güvenlik kodum (CVC / CVV) isteniyor mu?',
     answer:
-      'Hayır. Cebimdeki Kasa hiçbir zaman tam kart numarası, son kullanma tarihi veya CVC/CVV güvenlik kodu istemez ve saklamaz. Kredi kartlarınızı ayırt etmek için yalnızca isteğe bağlı olarak son 4 haneyi ve kart adını girmeniz yeterlidir. Eski sürümden aktarılan kayıtlarda varsa bu alanlar otomatik olarak temizlenir.',
-    keywords: 'cvc cvv güvenlik kodu kart numarası gizlilik',
+      'Hayır. Cebimdeki Kasa hiçbir zaman tam kart numarası veya CVC/CVV güvenlik kodu istemez ve saklamaz. Kredi kartlarınızı ayırt etmek için yalnızca kart adını ve isteğe bağlı olarak son 4 haneyi veya son kullanma tarihini (AA/YY) yerel olarak girebilirsiniz. Eski sürümden aktarılan kayıtlarda varsa CVC/CVV güvenlik kodları otomatik olarak temizlenir.',
+    keywords: 'cvc cvv güvenlik kodu kart numarası son kullanma gizlilik',
   },
   {
     id: 'encrypted-backup',
