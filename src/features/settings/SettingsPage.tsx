@@ -5,6 +5,7 @@ import {
   Download,
   ExternalLink,
   FileSpreadsheet,
+  Lock,
   Mail,
   Plus,
   Trash2,
@@ -20,6 +21,12 @@ import {
   parseTransactionsCSV,
 } from '../../data/backup';
 import type { ParsedCSVResult } from '../../data/backup';
+import {
+  decryptBackupPayload,
+  encryptBackupPayload,
+  isEncryptedBackup,
+  type EncryptedBackupEnvelope,
+} from '../../data/cryptoBackup';
 import { db, seedDefaultData } from '../../data/db';
 import { createCategory, createTransaction, removeCategory } from '../../data/repositories';
 import { Badge, Button, Card, Input, Modal, Select, useToast } from '../../ui';
@@ -65,6 +72,13 @@ export function SettingsPage() {
   const [pendingLegacyJson, setPendingLegacyJson] = useState<unknown | null>(null);
   const [unitModalOpen, setUnitModalOpen] = useState(false);
 
+  const [backupPassword, setBackupPassword] = useState('');
+  const [pendingEncryptedBackup, setPendingEncryptedBackup] =
+    useState<EncryptedBackupEnvelope | null>(null);
+  const [decryptPassword, setDecryptPassword] = useState('');
+  const [decryptError, setDecryptError] = useState<string | undefined>(undefined);
+  const [decrypting, setDecrypting] = useState(false);
+
   const [csvPreview, setCsvPreview] = useState<ParsedCSVResult | null>(null);
   const [csvAccountId, setCsvAccountId] = useState('');
   const [csvImporting, setCsvImporting] = useState(false);
@@ -82,13 +96,26 @@ export function SettingsPage() {
     try {
       const payload = await exportBackupV3(db);
       const stamp = payload.exportedAt.slice(0, 10);
-      downloadTextFile(
-        `cebimdekikasa-yedek-${stamp}.json`,
-        JSON.stringify(payload, null, 2),
-        'application/json;charset=utf-8',
-      );
-      await refresh();
-      showToast({ message: 'JSON yedeği indirildi.', tone: 'success' });
+      const password = backupPassword.trim();
+      if (password.length > 0) {
+        const envelope = await encryptBackupPayload(payload, password);
+        downloadTextFile(
+          `cebimdekikasa-yedek-${stamp}.enc.json`,
+          JSON.stringify(envelope, null, 2),
+          'application/json;charset=utf-8',
+        );
+        setBackupPassword('');
+        await refresh();
+        showToast({ message: 'Şifreli JSON yedeği indirildi.', tone: 'success' });
+      } else {
+        downloadTextFile(
+          `cebimdekikasa-yedek-${stamp}.json`,
+          JSON.stringify(payload, null, 2),
+          'application/json;charset=utf-8',
+        );
+        await refresh();
+        showToast({ message: 'JSON yedeği indirildi.', tone: 'success' });
+      }
     } catch (err) {
       showToast({
         message: err instanceof Error ? err.message : 'Yedek oluşturulamadı.',
@@ -107,6 +134,12 @@ export function SettingsPage() {
     try {
       const text = await file.text();
       const parsed: unknown = JSON.parse(text);
+      if (isEncryptedBackup(parsed)) {
+        setPendingEncryptedBackup(parsed);
+        setDecryptPassword('');
+        setDecryptError(undefined);
+        return;
+      }
       const result = await importBackup(db, parsed);
       if (!result.ok) {
         if (result.needsUnitConfirmation) {
@@ -133,6 +166,32 @@ export function SettingsPage() {
         message: 'JSON dosyası okunamadı. Geçerli bir yedek dosyası seçin.',
         tone: 'danger',
       });
+    }
+  };
+
+  const handleConfirmDecryptBackup = async () => {
+    if (!pendingEncryptedBackup) {
+      return;
+    }
+    setDecrypting(true);
+    setDecryptError(undefined);
+    try {
+      const decrypted = await decryptBackupPayload(pendingEncryptedBackup, decryptPassword);
+      const result = await importBackup(db, decrypted);
+      if (!result.ok) {
+        setDecryptError(result.errors[0] ?? 'Yedek dosyası geçersiz.');
+        return;
+      }
+      setPendingEncryptedBackup(null);
+      setDecryptPassword('');
+      await refresh();
+      showToast({ message: 'Şifreli yedek başarıyla geri yüklendi.', tone: 'success' });
+    } catch (err) {
+      setDecryptError(
+        err instanceof Error ? err.message : 'Şifreli yedek çözülemedi.',
+      );
+    } finally {
+      setDecrypting(false);
     }
   };
 
@@ -349,10 +408,30 @@ export function SettingsPage() {
         <div className="ck-stack">
           <p className="ck-muted">Son yedekleme: {lastBackupText}</p>
 
+          <div className="ck-form-grid ck-form-grid--2">
+            <Input
+              label="Yedek Parolası (İsteğe Bağlı)"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Boş bırakırsanız düz JSON indirilir"
+              hint="Parola girerseniz AES-256-GCM ile şifrelenmiş .enc.json dosyası oluşturulur."
+              value={backupPassword}
+              onChange={(e) => setBackupPassword(e.target.value)}
+            />
+          </div>
+
           <div className="ck-row">
             <Button variant="primary" size="sm" onClick={() => void handleExportJson()}>
-              <Download size={15} aria-hidden="true" />
-              <span>JSON Yedek İndir</span>
+              {backupPassword.trim().length > 0 ? (
+                <Lock size={15} aria-hidden="true" />
+              ) : (
+                <Download size={15} aria-hidden="true" />
+              )}
+              <span>
+                {backupPassword.trim().length > 0
+                  ? 'Şifreli Yedek İndir (.enc.json)'
+                  : 'JSON Yedek İndir'}
+              </span>
             </Button>
             <Button
               variant="secondary"
@@ -501,6 +580,62 @@ export function SettingsPage() {
           </div>
         </div>
       </Card>
+
+      <Modal
+        open={pendingEncryptedBackup !== null}
+        onClose={() => {
+          if (!decrypting) {
+            setPendingEncryptedBackup(null);
+            setDecryptPassword('');
+            setDecryptError(undefined);
+          }
+        }}
+        title="Şifreli Yedek Parolası"
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={decrypting}
+              onClick={() => {
+                setPendingEncryptedBackup(null);
+                setDecryptPassword('');
+                setDecryptError(undefined);
+              }}
+            >
+              Vazgeç
+            </Button>
+            <Button
+              variant="primary"
+              disabled={decrypting || decryptPassword.trim().length === 0}
+              onClick={() => void handleConfirmDecryptBackup()}
+            >
+              {decrypting ? 'Çözülüyor...' : 'Çöz ve Geri Yükle'}
+            </Button>
+          </>
+        }
+      >
+        <div className="ck-stack">
+          <p className="ck-muted">
+            Bu yedek dosyası AES-256-GCM ile şifrelenmiş. Geri yüklemek için yedeği oluştururken
+            belirlediğiniz parolayı girin.
+          </p>
+          <Input
+            label="Yedek Parolası"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Parolanızı girin"
+            value={decryptPassword}
+            onChange={(e) => {
+              setDecryptPassword(e.target.value);
+              if (decryptError) {
+                setDecryptError(undefined);
+              }
+            }}
+            error={decryptError}
+          />
+        </div>
+      </Modal>
 
       <Modal
         open={unitModalOpen}
