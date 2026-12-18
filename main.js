@@ -881,15 +881,15 @@ function init() {
     // GLOBAL FLATPICKR INIT
     setTimeout(() => {
         if (window.flatpickr) {
-            flatpickr("input[type='date']:not(#w-date)", {
+            document.querySelectorAll("input[type='date']:not(#w-date)").forEach(dateInput => flatpickr(dateInput, {
                 locale: "tr",
                 dateFormat: "Y-m-d",
                 altInput: true,
                 altFormat: "d F Y",
                 disableMobile: true,
                 monthSelectorType: "static",
-                minDate: "2010-01-01",
-                maxDate: "today",
+                minDate: dateInput.dataset.minDate || null,
+                maxDate: dateInput.dataset.maxDate || null,
                 onReady: function (selectedDates, dateStr, instance) {
                     const monthNames = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
                     const overlay = document.createElement("div");
@@ -929,8 +929,8 @@ function init() {
                     // --- YEAR VALIDATION ---
                     const yearInput = instance.currentYearElement;
                     if (yearInput) {
-                        const minYear = 2010;
-                        const maxYear = new Date().getFullYear();
+                        const minYear = instance.config.minDate ? instance.config.minDate.getFullYear() : 2010;
+                        const maxYear = instance.config.maxDate ? instance.config.maxDate.getFullYear() : 2100;
 
                         // NATIVE CONSTRAINT (Fixes arrow keys)
                         yearInput.min = minYear;
@@ -940,13 +940,13 @@ function init() {
                             const val = parseInt(e.target.value);
                             if (val < minYear || val > maxYear) {
                                 showToast("Geçersiz Yıl", `Lütfen ${minYear} ile ${maxYear} arasında bir yıl giriniz.`, "error");
-                                const safeYear = Math.max(minYear, Math.min(maxYear, val || maxYear));
+                                const safeYear = Math.max(minYear, Math.min(maxYear, val || new Date().getFullYear()));
                                 instance.changeYear(safeYear);
                             }
                         });
                     }
                 }
-            });
+            }));
         }
     }, 50);
 }
