@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import type { FocusEvent } from 'react';
+import { maskMoneyTyping } from '../core/formatMasks';
 import { fromKurus, parseTRAmount, toKurus } from '../core/money';
 import type { Money } from '../core/types';
 
@@ -24,6 +25,7 @@ export interface MoneyInputProps {
   placeholder?: string;
   disabled?: boolean;
   required?: boolean;
+  allowNegative?: boolean;
   name?: string;
   id?: string;
   className?: string;
@@ -39,6 +41,7 @@ export function MoneyInput({
   placeholder = '0,00',
   disabled = false,
   required = false,
+  allowNegative = false,
   name,
   id,
   className,
@@ -60,12 +63,18 @@ export function MoneyInput({
   }, [value, focused]);
 
   const handleChange = (raw: string) => {
-    setText(raw);
-    if (raw.trim() === '') {
+    let masked: string;
+    if (allowNegative && raw.trimStart().startsWith('-')) {
+      masked = `-${maskMoneyTyping(raw.trimStart().slice(1))}`;
+    } else {
+      masked = maskMoneyTyping(raw);
+    }
+    setText(masked);
+    if (masked.trim() === '' || masked === '-') {
       onChange(null);
       return;
     }
-    const parsed = parseTRAmount(raw);
+    const parsed = parseTRAmount(masked);
     if (Number.isFinite(parsed)) {
       onChange(toKurus(parsed));
     } else {

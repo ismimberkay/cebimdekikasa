@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { getTodayISO, useAppData } from '../../app/AppDataContext';
 import { addMonthsClamped, formatISODate, getYearMonth, isValidISODate, parseISODate } from '../../core/dates';
+import { isValidCardExpiry, maskCardExpiry, maskDigits } from '../../core/formatMasks';
 import { formatTRY } from '../../core/money';
 import type { Account, AccountType, CreditCardTheme, Money, YearMonth } from '../../core/types';
 import { db } from '../../data/db';
@@ -190,8 +191,8 @@ export function AccountsPage({ onQuickAddForCard }: AccountsPageProps = {}) {
     setCutoffDay(String(acc.credit?.cutoffDay ?? 1));
     setDueOffsetDays(String(acc.credit?.dueOffsetDays ?? 10));
     setBrand(acc.credit?.brand ?? '');
-    setLast4(acc.credit?.last4 ?? '');
-    setExpiry(acc.credit?.expiry ?? '');
+    setLast4(acc.credit?.last4 ? maskDigits(acc.credit.last4, 4) : '');
+    setExpiry(acc.credit?.expiry ? maskCardExpiry(acc.credit.expiry) : '');
     setCardTheme(acc.credit?.theme ?? 'navy');
     setFormErrors({});
     setFormOpen(true);
@@ -226,14 +227,14 @@ export function AccountsPage({ onQuickAddForCard }: AccountsPageProps = {}) {
       if (!Number.isInteger(parsedCutoff) || parsedCutoff < 1 || parsedCutoff > 31) {
         errs.cutoffDay = 'Kesim günü 1 ile 31 arasında olmalıdır.';
       }
-      if (!Number.isInteger(parsedDue) || parsedDue < 1 || parsedDue > 60) {
-        errs.dueOffsetDays = 'Son ödeme gün farkı 1 ile 60 arasında olmalıdır.';
+      if (!Number.isInteger(parsedDue) || parsedDue < 1 || parsedDue > 30) {
+        errs.dueOffsetDays = 'Son ödeme gün farkı 1 ile 30 arasında olmalıdır.';
       }
       if (trimmedLast4.length > 0 && !/^\d{4}$/.test(trimmedLast4)) {
-        errs.last4 = 'Son 4 hane yalnızca 4 rakamdan oluşmalıdır.';
+        errs.last4 = 'Son 4 hane tam 4 rakam olmalıdır.';
       }
-      if (trimmedExpiry.length > 7) {
-        errs.expiry = 'Son kullanma tarihi en fazla 7 karakter olabilir (AA/YY).';
+      if (trimmedExpiry.length > 0 && !isValidCardExpiry(trimmedExpiry)) {
+        errs.expiry = 'Son kullanma AA/YY biçiminde ve geçerli ay (01–12) olmalıdır.';
       }
     }
 
@@ -667,6 +668,7 @@ export function AccountsPage({ onQuickAddForCard }: AccountsPageProps = {}) {
             label={type === 'credit' ? 'Açılış Bakiyesi (Opsiyonel)' : 'Açılış Bakiyesi'}
             value={openingBalance}
             onChange={setOpeningBalance}
+            allowNegative={type === 'credit'}
             hint={type === 'credit' ? 'Mevcut borç varsa eksi (-) girin' : undefined}
           />
 
@@ -682,21 +684,21 @@ export function AccountsPage({ onQuickAddForCard }: AccountsPageProps = {}) {
               <div className="ck-form-grid ck-form-grid--2">
                 <Input
                   label="Hesap Kesim Günü (1–31)"
-                  type="number"
-                  min={1}
-                  max={31}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={2}
                   value={cutoffDay}
-                  onChange={(e) => setCutoffDay(e.target.value)}
+                  onChange={(e) => setCutoffDay(maskDigits(e.target.value, 2))}
                   error={formErrors.cutoffDay}
                   required
                 />
                 <Input
                   label="Son Ödeme (+Gün)"
-                  type="number"
-                  min={1}
-                  max={60}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={2}
                   value={dueOffsetDays}
-                  onChange={(e) => setDueOffsetDays(e.target.value)}
+                  onChange={(e) => setDueOffsetDays(maskDigits(e.target.value, 2))}
                   error={formErrors.dueOffsetDays}
                   required
                 />
@@ -710,20 +712,24 @@ export function AccountsPage({ onQuickAddForCard }: AccountsPageProps = {}) {
                 />
                 <Input
                   label="Son 4 Hane (Opsiyonel)"
+                  type="text"
+                  inputMode="numeric"
                   placeholder="1234"
                   maxLength={4}
                   value={last4}
-                  onChange={(e) => setLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  onChange={(e) => setLast4(maskDigits(e.target.value, 4))}
                   error={formErrors.last4}
                 />
               </div>
               <div className="ck-form-grid ck-form-grid--2">
                 <Input
                   label="Son Kullanma (AA/YY)"
-                  placeholder="12/28"
-                  maxLength={7}
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="AA/YY"
+                  maxLength={5}
                   value={expiry}
-                  onChange={(e) => setExpiry(e.target.value.slice(0, 7))}
+                  onChange={(e) => setExpiry(maskCardExpiry(e.target.value))}
                   error={formErrors.expiry}
                 />
                 <div className="ck-field">

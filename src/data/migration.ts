@@ -1,4 +1,5 @@
 import { formatISODate, isValidISODate } from '../core/dates';
+import { isValidCardExpiry, maskCardExpiry, maskDigits } from '../core/formatMasks';
 import { createId } from '../core/ids';
 import { toKurus } from '../core/money';
 import { BackupPayloadV3Schema, type BackupPayloadV3 } from '../core/schema';
@@ -50,6 +51,7 @@ export interface LegacyCard {
   dueOffsetDays?: number | string;
   brand?: string;
   last4?: string;
+  expiry?: string;
   number?: string;
   cvc?: unknown;
   cvv?: unknown;
@@ -263,10 +265,21 @@ function extractLast4(card: LegacyCard): string | undefined {
     }
     const digits = candidate.replace(/\D/g, '');
     if (digits.length >= 4) {
-      return digits.slice(-4);
+      const normalized = maskDigits(digits.slice(-4), 4);
+      if (/^\d{4}$/.test(normalized)) {
+        return normalized;
+      }
     }
   }
   return undefined;
+}
+
+function extractExpiry(card: LegacyCard): string | undefined {
+  if (typeof card.expiry !== 'string') {
+    return undefined;
+  }
+  const normalized = maskCardExpiry(card.expiry);
+  return isValidCardExpiry(normalized) ? normalized : undefined;
 }
 
 function clampInt(value: number | string | undefined, min: number, max: number, fallback: number): number {
@@ -523,6 +536,7 @@ export function migrateLegacyToV3(
     const cutoffDay = clampInt(card.cutoffDay ?? card.cutoff, 1, 31, 1);
     const dueOffsetDays = clampInt(card.dueOffsetDays, 1, 60, 10);
     const last4 = extractLast4(card);
+    const expiry = extractExpiry(card);
     const brand =
       typeof card.brand === 'string' && card.brand.trim().length > 0
         ? card.brand.trim().slice(0, 64)
@@ -540,6 +554,7 @@ export function migrateLegacyToV3(
         dueOffsetDays,
         ...(brand !== undefined ? { brand } : {}),
         ...(last4 !== undefined ? { last4 } : {}),
+        ...(expiry !== undefined ? { expiry } : {}),
       },
     };
 

@@ -4,6 +4,7 @@ import { isValidISODate } from './dates';
 const SAFE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const YEAR_MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const POSITIVE_DECIMAL_RE = /^(?:0|[1-9]\d*)(?:\.\d+)?$/;
+const CARD_EXPIRY_RE = /^(0[1-9]|1[0-2])\/\d{2}$/;
 
 export const SafeIdSchema = z
   .string()
@@ -45,7 +46,11 @@ export const CreditAccountConfigSchema = z.object({
     .string()
     .regex(/^\d{4}$/, 'Last 4 digits must be numeric')
     .optional(),
-  expiry: z.string().trim().min(1).max(7).optional(),
+  expiry: z
+    .string()
+    .trim()
+    .regex(CARD_EXPIRY_RE, 'Card expiry must be in MM/YY format with month 01-12')
+    .optional(),
   theme: CreditCardThemeSchema.optional(),
 });
 

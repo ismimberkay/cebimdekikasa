@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { getTodayISO, useAppData } from '../../app/AppDataContext';
 import { isValidISODate } from '../../core/dates';
+import { maskDecimalQty } from '../../core/formatMasks';
 import { formatTRY } from '../../core/money';
 import type { AssetSide, AssetTrade, KnownAssetSymbol, Money } from '../../core/types';
 import { db } from '../../data/db';
@@ -528,9 +529,11 @@ export function SavingsPage() {
           <div className="ck-form-grid ck-form-grid--2">
             <Input
               label="Miktar"
+              type="text"
+              inputMode="decimal"
               placeholder="Örn. 2.5"
               value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
+              onChange={(e) => setQuantity(maskDecimalQty(e.target.value, 8))}
               error={errors.quantity}
               required
             />

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Database, Sparkles } from 'lucide-react';
 import { getTodayISO, useAppData } from '../../app/AppDataContext';
+import { maskDigits } from '../../core/formatMasks';
 import type { Money } from '../../core/types';
 import { DEFAULT_CASH_ACCOUNT_ID, db } from '../../data/db';
 import {
@@ -278,11 +279,11 @@ export function OnboardingModal({ open }: OnboardingModalProps) {
             />
             <Input
               label="Maaş Günü (1–31)"
-              type="number"
-              min={1}
-              max={31}
+              type="text"
+              inputMode="numeric"
+              maxLength={2}
               value={salaryDay}
-              onChange={(e) => setSalaryDay(e.target.value)}
+              onChange={(e) => setSalaryDay(maskDigits(e.target.value, 2))}
               error={salaryDayError}
             />
           </div>

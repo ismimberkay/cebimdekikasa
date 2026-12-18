@@ -26,6 +26,7 @@ import {
   parseISODate,
 } from '../../core/dates';
 import { calculateCashback, formatTRY } from '../../core/money';
+import { maskDigits } from '../../core/formatMasks';
 import type { Money, Transaction } from '../../core/types';
 import { db } from '../../data/db';
 import {
@@ -584,11 +585,11 @@ export function DashboardPage({
             {showQuickInstallments && (
               <Input
                 label="Taksit (1–24)"
-                type="number"
-                min={1}
-                max={24}
+                type="text"
+                inputMode="numeric"
+                maxLength={2}
                 value={quickInstallments}
-                onChange={(e) => setQuickInstallments(e.target.value)}
+                onChange={(e) => setQuickInstallments(maskDigits(e.target.value, 2))}
                 error={quickErrors.installmentCount}
               />
             )}
