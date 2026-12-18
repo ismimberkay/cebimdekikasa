@@ -29,7 +29,7 @@ export function Select({
 }: SelectProps) {
   const autoId = useId();
   const selectId = id ?? autoId;
-  const hintId = hint ? `${selectId}-hint` : undefined;
+  const hintId = hint && !error ? `${selectId}-hint` : undefined;
   const errorId = error ? `${selectId}-error` : undefined;
   const describedBy = [describedByProp, hintId, errorId].filter(Boolean).join(' ') || undefined;
 
