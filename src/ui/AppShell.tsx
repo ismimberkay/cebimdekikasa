@@ -149,6 +149,13 @@ export function AppShell({
               )}
             </button>
           </div>
+          <div className="ck-beta-note ck-beta-note--sidebar" role="note" aria-label="Erken Sürüm Bilgilendirmesi">
+            <span className="ck-beta-note__badge">Erken Sürüm (Beta)</span>
+            <p className="ck-beta-note__text">
+              Bu proje henüz geliştirme aşamasındadır; ilk denemelerden biri olduğu için kalite ve
+              performans eksiklikleri olabilir.
+            </p>
+          </div>
         </div>
       </aside>
 
@@ -192,7 +199,16 @@ export function AppShell({
         </div>
       </header>
 
-      <main className="ck-shell__main">{children}</main>
+      <main className="ck-shell__main">
+        {children}
+        <footer className="ck-beta-note ck-beta-note--mobile" aria-label="Erken Sürüm Bilgilendirmesi">
+          <span className="ck-beta-note__badge">Erken Sürüm (Beta)</span>
+          <p className="ck-beta-note__text">
+            Bu proje henüz geliştirme aşamasındadır; ilk denemelerden biri olduğu için kalite ve
+            performans eksiklikleri olabilir.
+          </p>
+        </footer>
+      </main>
 
       <nav className="ck-bottomnav" aria-label="Alt gezinme">
         {mobileLeft.map((item) => {
