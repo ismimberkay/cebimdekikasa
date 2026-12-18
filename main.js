@@ -167,7 +167,10 @@ async function loadFromFile() {
         if (safe.recurringIncome) state.recurringIncome = safe.recurringIncome;
         if (safe.balanceLogs) state.balanceLogs = safe.balanceLogs;
         if (typeof data.isDark === 'boolean') state.isDark = data.isDark;
-        if (typeof data.isPrivacyMode === 'boolean') state.isPrivacyMode = data.isPrivacyMode;
+        if (typeof data.isPrivacyMode === 'boolean') {
+            state.isPrivacyMode = data.isPrivacyMode;
+            document.body.classList.toggle('privacy-active', state.isPrivacyMode);
+        }
 
         // Son kayıt tarihini sakla (lastSync yoksa dosya adından veya tarihi kullan)
         if (data.lastSync) {
@@ -2191,7 +2194,7 @@ function formatDateTR(iso) {
     if (p.length !== 3) return iso;
     return `${p[2]}.${p[1]}.${p[0]}`;
 }
-function applyTheme() { document.body.className = state.isDark ? 'dark-theme' : ''; }
+function applyTheme() { document.body.classList.toggle('dark-theme', state.isDark); }
 function toggleTheme() {
     state.isDark = !state.isDark;
     localStorage.setItem('dark_mode', state.isDark);
