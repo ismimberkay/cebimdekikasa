@@ -1,26 +1,21 @@
-📂 Cebimdeki Kasa - Nasıl Açılır?
-Selam! Bu klasörde bir sürü dosya görüp kafan karışmasın. Bu benim kendi yazdığım, kurulum gerektirmeyen kişisel bütçe takip programım.
+Cebimdeki Kasa (v3) — Kullanım Kılavuzu
 
-İçerideki kod dosyalarına (js, css vb.) dokunmana gerek yok. Çalıştırmak için şu 2 basit adımı yapman yeterli:
+Cebimdeki Kasa, kişisel bütçeni, hesaplarını, kredi kartı ekstrelerini, düzenli ödemelerini ve birikimlerini takip edebileceğin yerel bir bütçe uygulamasıdır.
 
-🚀 Nasıl Başlatılır?
-Eğer bu klasör .zip veya .rar içindeyse, önce sağ tıklayıp "Klasöre Çıkart" diyerek masaüstüne al. (Sıkıştırılmış dosyada düzgün çalışmaz!)
+Öne Çıkanlar
+- Hem bilgisayarda hem telefonda uyumlu çalışır.
+- PWA desteklidir: Tarayıcı menüsünden "Ana Ekrana Ekle" / "Uygulamayı Yükle" diyerek uygulama gibi kullanabilirsin.
+- Çevrimdışı (offline) çalışır: İnternet bağlantın olmasa da tüm harcamalarına, bütçelerine ve raporlarına erişebilirsin.
+- Verilerin yalnızca kendi cihazında (tarayıcının yerel veritabanında) saklanır; hiçbir sunucuya gönderilmez.
 
-Klasörün içindeki index.html (veya sadece index) yazan, tarayıcı (Chrome/Edge) simgeli dosyaya çift tıkla.
+Hızlı İpuçları
+- Bilgisayarda "N" tuşuna basarak anında yeni işlem ekleyebilir, "/" tuşuyla işlemlerde arama yapabilirsin.
+- Üst bardaki göz simgesiyle Gizlilik Modu'nu açıp ekrandaki tüm tutarları gizleyebilirsin.
+- Eski sürümden (v1/v2) geliyorsan, uygulama ilk açılışta eski verilerini otomatik algılar ve tek tıkla aktarır.
 
-Hepsi bu kadar! Uygulama tarayıcında açılacak.
-
-⚠️ Kullanmadan Önce Bilmen Gereken 2 Şey
-Sadece Bilgisayarda Aç:
-
-Bu program geniş ekranlı bir kokpit gibi tasarlandı.
-
-Telefondan açarsan çalışmaz, ekran uyarısı verir. Laptop veya Masaüstü PC kullan.
-
-Verilerin Nerede?
-
-Tüm harcamaların senin tarayıcının hafızasında (LocalStorage) tutulur. İnternete gitmez, kimse görmez.
-
-Dikkat: Tarayıcı geçmişini "tüm çerezlerle birlikte" temizlersen verilerin silinebilir.
-
-Bunu önlemek için arada bir Ayarlar > Yedek İndir butonuna basıp yedeğini bilgisayarına almayı unutma.
+Yedekleme (Önemli)
+Tarayıcı geçmişini ve site verilerini tamamen temizlersen yerel verilerin silinebilir.
+Bunu önlemek için düzenli olarak Ayarlar > Yedekleme ve Veri Aktarımı bölümünden:
+- Düz JSON yedek indirebilir, ya da
+- İsteğe bağlı parola belirleyerek AES-256-GCM şifreli yedek (.enc.json) oluşturabilirsin.
+Başka bir cihaza geçmek için indirdiğin yedek dosyasını yeni cihazda "JSON Yedek Yükle" ile geri yüklemen yeterlidir.

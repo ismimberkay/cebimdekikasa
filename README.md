@@ -1,157 +1,79 @@
-# 💰 Cebimdeki Kasa
+# Cebimdeki Kasa (v3)
 
-Kurulum gerektirmeyen, tamamen tarayıcıda çalışan kişisel bütçe takip uygulaması.
-Harcamalarını, kredi kartlarını, düzenli ödemelerini, gelirlerini ve birikimlerini tek ekrandan takip et.
+Tamamen cihazınızda çalışan, çevrimdışı destekli (PWA), kişisel bütçe, çoklu hesap, kredi kartı ekstresi ve birikim takip uygulaması.
 
-> Verilerin hiçbir sunucuya gönderilmez. Her şey kendi tarayıcının hafızasında (LocalStorage) durur.
+> Verileriniz hiçbir sunucuya gönderilmez. Tüm kayıtlar tarayıcınızın yerel **IndexedDB** veritabanında saklanır. Dış CDN bağımlılığı yoktur.
 
 ---
 
-## ✨ Özellikler
+## Özellikler
 
-| Sayfa | Ne işe yarar? |
+- **Genel Bakış (Dashboard)**: Net varlık, aylık gelir/gider özeti, son 6 ay karşılaştırması, kategori dağılımı, yaklaşan 14 günlük kart ve düzenli ödemeler.
+- **Birleşik İşlemler**: Tek akışta gelir, gider, hesaplar arası transfer ve taksitli harcama ekleme (`N` kısayolu), `/` ile anlık arama, filtreleme, 5 saniyelik geri alma (Undo) ve 30 günlük Çöp Kutusu.
+- **Çoklu Hesap & Kredi Kartı Ekstresi**: Nakit, banka ve kredi kartı hesapları; hesap kesim günü, resmi tatil/hafta sonu duyarlı son ödeme tarihi, dönem borcu, kullanılabilir limit ve çift sayım yapmayan transfer tabanlı borç ödeme. Kart güvenlik kodu (CVC/CVV) hiçbir zaman sorulmaz veya saklanmaz.
+- **Bütçeler**: Genel aylık bütçe ve kategori bazlı aylık limitler; `%80` dikkat ve `%100` aşım göstergeleri.
+- **Düzenli Ödemeler & Gelirler**: Abonelik, fatura ve maaş planları; kısa aylarda son güne otomatik uyarlama, sabit veya yüzdelik cashback kampanyaları, manuel veya otomatik işleme.
+- **Birikimler & Portföy**: Altın (gram), döviz (USD/EUR) ve kripto (BTC) alım/satım takibi, ortalama maliyet ve kâr/zarar hesabı, isteğe bağlı piyasa kuru güncelleme (çevrimdışı önbellek destekli).
+- **Analiz & Takvim**: Harici grafik kütüphanesi gerektirmeyen yerli SVG grafikler, bu ay vs. geçen ay kategori karşılaştırması, günlük işlem detayı ve Türkiye resmî/dinî tatil rozetleri.
+- **Yedekleme, Şifreleme & v1/v2 Göç**:
+  - Düz JSON veya **WebCrypto AES-256-GCM + PBKDF2-SHA256** parolalı şifreli yedek (`.enc.json`).
+  - Formül enjeksiyonuna karşı korumalı CSV dışa/içe aktarım.
+  - Eski v1/v2 `localStorage` verilerinden ve yedeklerinden otomatik göç (eski CVC alanları temizlenir).
+- **Gizlilik & Görünüm**: Açık/Koyu/Sistem teması, tek tıkla tutar bulanıklaştırma (Gizlilik Modu), mobil uyumlu düzen ve PWA (ana ekrana ekleme + offline çalışma).
+
+---
+
+## Mimari ve Teknolojiler
+
+| Katman | Teknoloji |
 |---|---|
-| **Dashboard** (`index.html`) | Bu ayki toplam gider, cüzdan/varlık bakiyesi, hızlı harcama ekleme |
-| **Harcamalar** (`expenses.html`) | Tüm harcamaları listeleme, filtreleme, düzenleme, silme, CSV / Google Sheets dışa aktarma |
-| **Kredi Kartları** (`credit.html`) | Kart ekleme, limit takibi, ekstre görünümü, borç ödeme |
-| **Düzenli İşlemler** (`recurring.html`) | Abonelik ve faturalar, otomatik ödeme, cashback kampanyaları, düzenli gelir (maaş vb.) |
-| **Birikimler** (`savings.html`) | Altın, döviz, kripto gibi varlıkların alım/satımı ve portföy değeri |
-| **Analiz** (`analysis.html`) | Kategori ve aylara göre grafikler |
-| **Takvim** (`calendar.html`) | Günlük harcamalar, yaklaşan ödemeler ve resmî tatiller |
-| **Ayarlar** (`settings.html`) | Tema, gizlilik modu, yedek alma ve geri yükleme |
-| **Rehber** (`guide.html`) | Uygulamanın kullanım kılavuzu |
-| **Geri Bildirim** (`feedback.html`) | Öneri ve hata bildirimi |
+| Derleme & PWA | Vite 6 + `vite-plugin-pwa` (Workbox precache) |
+| Arayüz | React 19 + TypeScript (`strict: true`) + Lucide ikonlar |
+| Yerel Veritabanı | Dexie 4 (IndexedDB) + `navigator.storage.persist()` |
+| Doğrulama | Zod 4 (şema ve yedek doğrulama) |
+| Şifreleme | Tarayıcı yerleşik WebCrypto API (PBKDF2-SHA256 + AES-256-GCM) |
+| Test | Vitest + Testing Library + Playwright E2E |
 
----
-
-## 🚀 Nasıl Çalıştırılır?
-
-Kurulum yok, sunucu yok.
-
-1. Sağ üstteki yeşil **Code** düğmesine tıkla, ardından **Download ZIP** seç.
-2. İndirilen ZIP dosyasına sağ tıkla ve **Tümünü Ayıkla / Klasöre Çıkart** de. (ZIP içinden açarsan düzgün çalışmaz.)
-3. Klasördeki `index.html` dosyasına çift tıkla.
-4. Uygulama Chrome, Edge veya Firefox'ta açılır. Hepsi bu kadar.
-
-> İnternet bağlantısı gerekir: ikonlar, takvim seçici, grafikler ve piyasa fiyatları internetten yüklenir.
-
----
-
-## ⚠️ Kullanmadan Önce Bilmen Gerekenler
-
-**Bilgisayar için tasarlandı.**
-Uygulama geniş ekranlı bir "kokpit" düzenine sahip. En az **1366×768** çözünürlük önerilir. Telefonda veya küçük ekranda düzen bozulabilir.
-
-**Verilerin tarayıcında saklanır.**
-Tarayıcı geçmişini "çerezler ve site verileriyle birlikte" temizlersen verilerin silinir.
-Bunu önlemek için düzenli olarak **Ayarlar → Yedek İndir** ile yedeğini bilgisayarına al.
-
-**Başka bilgisayara taşımak için:**
-Eski bilgisayarda **Yedek İndir** → yeni bilgisayarda **Ayarlar → Yedek Yükle**.
-
----
-
-## 🆕 Güncelleme Notları
-
-### v2.0 — Aralık 2026 (Büyük Hata Düzeltme ve Güvenlik Güncellemesi)
-
-Bu sürüm yeni özellik eklemiyor; mevcut uygulamadaki ciddi hesaplama hatalarını ve güvenlik açıklarını kapatıyor. **Güncellemeden önce mutlaka yedek al.**
-
-#### 💸 Para hesaplama hataları düzeltildi
-- Varlık **"Tümünü Sat"** işleminde tutar 100 kat yanlış kaydediliyordu. Düzeltildi.
-- Varlık düzenleme ekranında fiyat kuruş olarak görünüyordu; kaydedince tutar ikinci kez 100 ile çarpılıyordu. Artık TL olarak gösteriliyor.
-- Çok küçük varlık miktarları (ör. 0,0005 BTC) sıfıra yuvarlanıyordu. Artık 8 ondalığa kadar korunuyor.
-- Düzenli giderlerde **sabit tutarlı cashback** yanlış birimde tutuluyordu (50 TL iade, 50 kuruş olarak düşüyordu). Düzeltildi.
-- Düzenli gider düzenleme ekranında 100 TL'lik tutar `10000` olarak görünüyordu. Düzeltildi.
-- Kredi kartı borç ödeme penceresindeki hızlı tutar düğmeleri yanlış değer yazıyordu. Düzeltildi.
-- Takvimdeki "yüksek harcama" uyarısı 2.000 TL yerine 20 TL'de yanıyordu. Düzeltildi.
-
-#### 🔁 Otomatik ödeme hataları düzeltildi
-- Aynı plan için aynı ay içinde **mükerrer harcama** oluşabiliyordu. Artık engelleniyor.
-- Kart limiti yetersizken bile **"ödendi"** bildirimi çıkıyordu. Kaldırıldı.
-- Limit yetersiz olduğunda uygulama her açılışta aynı ödemeyi tekrar deniyordu. Düzeltildi.
-- Nakit otomatik ödemeler artık cüzdan hareketine bağlı; harcama silinince ilgili kayıt bulunabiliyor.
-
-#### 📅 Tarih hataları düzeltildi
-- Ayın 29'u, 30'u veya 31'inde olan düzenli gelir ve giderler kısa aylarda (ör. Şubat) **hiç işlenmiyordu**. Artık ayın son gününe kayıyor.
-- `31 Şubat` gibi geçersiz tarihler oluşabiliyordu. Düzeltildi.
-- Ayın son günü biten kampanyalar o gün geçersiz sayılıyordu. Düzeltildi.
-- Yeni cüzdan kayıtları tek ve tutarlı bir tarih biçiminde saklanıyor.
-
-#### 💳 Kredi kartı eşleştirme
-- Kart adında boşluk veya büyük/küçük harf farkı varsa borç sıfır görünüyor ve limit kontrolü atlanıyordu. Artık kart adları esnek eşleşiyor.
-- Düzenli gider düzenlenirken yanlış "limit yetersiz" uyarısı çıkıyordu. Düzeltildi.
-
-#### 📤 Dışa aktarma (CSV / Google Sheets)
-- Tutarlar 100 kat büyük yazılıyordu. Artık TL ve Türkçe ondalık virgülle yazılıyor.
-- Türkçe karakterler Excel'de bozuk görünüyordu. Düzeltildi.
-- `=`, `+`, `-`, `@` ile başlayan açıklamalar Excel'de formül olarak çalışabiliyordu (**formül enjeksiyonu**). Engellendi.
-
-#### 🔒 Güvenlik
-- Harcama yeri, açıklama, kategori, kart adı ve plan adı gibi alanlara yazılan kodlar sayfada çalışabiliyordu (**XSS**). Tüm kullanıcı girdileri artık güvenli biçimde gösteriliyor.
-- Yedek geri yüklemede dosya artık doğrulanıyor; bozuk veya değiştirilmiş yedek uygulamayı bozamıyor.
-- Dış kütüphaneler (Font Awesome, Flatpickr, Chart.js) sabit sürüme kilitlendi ve **bütünlük doğrulaması (SRI)** eklendi.
-
-#### 🛠️ Kararlılık
-- Tarayıcı hafızası dolduğunda veriler sessizce kayboluyordu. Artık "önce yedek al" uyarısı çıkıyor.
-- Bozuk kayıtlar artık listeleri tamamen çökertmiyor.
-- Aynı anda eklenen kayıtların kimlikleri çakışabiliyordu. Düzeltildi.
-- Cüzdanda toplu silme "0 kayıt" siliyordu. Düzeltildi.
-- Sayfalar arasında farklı stil/kod sürümü yüklenmesi (önbellek sorunu) giderildi.
-- İndirme işlemlerindeki bellek sızıntısı kapatıldı.
-
-#### ⚠️ Güncelleme uyarısı
-Uygulamayı **çok eski bir sürümden** (hiç güncellenmemiş, ilk sürüm verisi) bu sürüme geçiriyorsan, açılışta tutarlar tek seferlik olarak yeni formata çevrilir.
-Güncellemeden önce eski sürümde **Ayarlar → Yedek İndir** yapmanı öneririm. Bir sorun olursa yedeği geri yükleyebilirsin.
-
-Teknik değişiklik listesi için: [`FIX-NOTES.md`](FIX-NOTES.md)
-
----
-
-## 🐞 Bilinen Sorunlar
-
-- Kart limiti yetersiz olduğu için atlanan otomatik ödeme, limit sonradan artırılsa bile o ay için tekrar tahsil edilmez.
-- Bir kart silindiğinde, o kartla ilgili eski cüzdan düzeltme kayıtları otomatik temizlenmez.
-- Eski `GG.AA.YYYY` biçimli cüzdan tarihleri yalnızca ekranda dönüştürülür, kalıcı olarak güncellenmez.
-- Mobil ve küçük ekran düzeni desteklenmez.
-
-Bir hata bulursan GitHub'daki **Issues** sekmesinden bildirebilirsin.
-
----
-
-## 🧰 Kullanılan Teknolojiler
-
-- Saf HTML, CSS ve JavaScript (derleme adımı yok)
-- [Chart.js](https://www.chartjs.org/) 4.x — grafikler
-- [Flatpickr](https://flatpickr.js.org/) 4.6.13 — tarih seçici
-- [Font Awesome](https://fontawesome.com/) 6.4.0 — ikonlar
-- Tarayıcı LocalStorage — veri saklama
-
----
-
-## 📁 Dosya Yapısı
-
-```
+```text
 cebimdekikasa/
-├── index.html        # Dashboard
-├── expenses.html     # Harcamalar
-├── credit.html       # Kredi kartları
-├── recurring.html    # Düzenli işlemler
-├── savings.html      # Birikimler / varlıklar
-├── analysis.html     # Analiz grafikleri
-├── calendar.html     # Takvim
-├── settings.html     # Ayarlar ve yedekleme
-├── guide.html        # Kullanım rehberi
-├── feedback.html     # Geri bildirim
-├── main.js           # Tüm uygulama mantığı
-├── design.css        # Tüm stiller
-├── FIX-NOTES.md      # Teknik düzeltme notları
-└── README.md
+├── index.html              # SPA giriş noktası
+├── public/icons/           # SVG uygulama ve maskable PWA ikonları
+├── src/
+│   ├── core/               # Kuruş tabanlı para, TR tarih/tatil, Zod şemaları
+│   ├── domain/             # Defter/bakiye, kart ekstresi, bütçe, portföy, zamanlayıcı
+│   ├── data/               # Dexie DB, repository'ler, v1/v2 göç, JSON/CSV ve AES-GCM yedek
+│   ├── services/           # İsteğe bağlı piyasa kuru servisi (önbellekli)
+│   ├── ui/                 # Tasarım sistemi, erişilebilir bileşenler ve SVG grafikler
+│   ├── app/                # Hash router ve uygulama veri bağlamı
+│   └── features/           # Sayfa modülleri (dashboard, transactions, accounts, ...)
+└── tests/e2e-v3/           # Playwright uçtan uca testleri
 ```
 
 ---
 
-## 📝 Not
+## Kurulum ve Geliştirme
 
-Bu proje, yapay zekâ modelleri kullanılarak **"vibe coding"** yaklaşımıyla geliştirilmiştir.
-Geliştiricinin yazılım konusunda teknik geçmişi yoktur. Kod gözden geçirilip hataları düzeltilmiş olsa da mimarisi, en iyi uygulamalara uygunluğu veya güvenliği garanti edilmez. Kişisel kullanım içindir; finansal kararlar için tek kaynak olarak kullanma.
+Node.js 20+ gerekir.
+
+```bash
+npm install
+npm run dev
+```
+
+### Komutlar
+
+| Komut | Açıklama |
+|---|---|
+| `npm run dev` | Yerel geliştirme sunucusunu başlatır |
+| `npm run typecheck` | TypeScript tip kontrolü (`tsc --noEmit`) |
+| `npm run lint` | ESLint kod kalitesi denetimi |
+| `npm test` | Tüm birim ve bileşen testlerini çalıştırır (`vitest run`) |
+| `npm run build` | `dist/` içine üretim paketini, `manifest.webmanifest` ve `sw.js` dosyalarını üretir |
+
+---
+
+## Gizlilik ve Yerel Depolama
+
+- Uygulama tamamen istemci tarafında çalışır; kişisel verileriniz sunucuya aktarılmaz.
+- Yalnızca **Birikimler** sayfasında piyasa kurlarını güncellemek istediğinizde herkese açık kur servislerine okuma isteği atılır; internet yoksa son önbellekteki fiyatlar kullanılır.
+- Tarayıcı site verilerini temizlemeden önce **Ayarlar → Yedekleme** bölümünden (isteğe bağlı parolayla şifrelenmiş) yedeğinizi indirmeniz önerilir.
