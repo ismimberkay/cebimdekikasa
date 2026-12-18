@@ -3419,6 +3419,13 @@ const REC_ICONS = [
 let selectedRecIcon = 'fa-solid fa-bolt';
 let editingRecId = null; // Track if we are editing a plan
 
+function setDateInputValue(el, value) {
+    const fp = el._flatpickr;
+    if (!fp) { el.value = value; return; }
+    if (value) fp.setDate(value, false);
+    else fp.clear();
+}
+
 function renderRecIconSelector() {
     const container = document.getElementById('rec-icon-selector');
     if (!container) return;
@@ -3559,7 +3566,7 @@ function addRecurringPlan() {
         document.getElementById('rec-day').value = '';
         document.getElementById('rec-cb-value').value = '';
         const campInput = document.getElementById('rec-camp-end');
-        if (campInput) campInput.value = '';
+        if (campInput) setDateInputValue(campInput, '');
 
         // Reset Icon
         selectedRecIcon = 'fa-solid fa-bolt';
@@ -3671,7 +3678,7 @@ function editRecurringPlan(id) {
     document.getElementById('rec-cb-value').value = plan.cashbackType === 'fixed'
         ? (Number(plan.cashbackValue || 0) / 100).toFixed(2)
         : (plan.cashbackValue || '');
-    if (document.getElementById('rec-camp-end')) document.getElementById('rec-camp-end').value = plan.campaignEndDate || '';
+    if (document.getElementById('rec-camp-end')) setDateInputValue(document.getElementById('rec-camp-end'), plan.campaignEndDate || '');
 
     // Icon
     selectedRecIcon = plan.icon || 'fa-solid fa-bolt';
