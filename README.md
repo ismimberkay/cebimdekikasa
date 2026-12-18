@@ -6,11 +6,13 @@
 [![Tests](https://img.shields.io/badge/Tests-138%20Unit%20%2B%2013%20E2E-2ea44f)](#tech-stack)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+**Live Demo:** [https://ismimberkay.github.io/cebimdekikasa/](https://ismimberkay.github.io/cebimdekikasa/)
+
 **A local-first, offline-capable (PWA) personal finance and budget tracker—manage multi-account balances, budgets, credit card statements, recurring bills, income, and savings locally with zero accounts, zero servers, and zero CDN dependencies.**
 
 Built with Vite, React, TypeScript, Dexie (IndexedDB), and Zod. Runs smoothly on desktop and mobile (`360px–1920px`), migrates existing v1/v2 data automatically, and supports AES-256-GCM password-encrypted backups right in the browser.
 
-> **Quick Start:** Download [`cebimdekikasa-v3.0.0-dist.zip`](https://github.com/ismimberkay/cebimdekikasa/releases/latest) from Releases, extract it, and serve it locally (`npx serve .` or `python -m http.server 8080`)—or install it as a PWA for offline use. All data stays strictly in your browser's local **IndexedDB**.
+> **Quick Start:** Open the [**Live Demo**](https://ismimberkay.github.io/cebimdekikasa/) directly in your browser (or install it as a PWA for offline use). You can also download [`cebimdekikasa-v3.0.0-dist.zip`](https://github.com/ismimberkay/cebimdekikasa/releases/latest) from Releases and serve it locally (`npx serve .` or `python -m http.server 8080`). All data stays strictly in your browser's local **IndexedDB**.
 
 ---
 
