@@ -284,10 +284,7 @@ function updateSyncStatus(justSaved = false) {
     // Eğer yeni kaydettiyse tarihi güncelle
     if (justSaved) {
         lastSyncDate = new Date();
-        // Manuel moddaysa localStorage'ı da güncelle ki reload edince tarih gitmesin
-        if (!fileHandle) {
-            localStorage.setItem('exp_last_sync', lastSyncDate.toISOString());
-        }
+        localStorage.setItem('exp_last_sync', lastSyncDate.toISOString());
     }
 
     // TIKLAMA OLAYI AYARI (Kritik Düzeltme Burası)
