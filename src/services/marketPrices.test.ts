@@ -189,4 +189,28 @@ describe('fetchMarketPrices', () => {
     expect(second.fromCache).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
+
+  it('aborts hung requests when timeoutMs is exceeded and returns null prices', async () => {
+    const fetchMock = vi.fn<typeof fetch>((_input, init) => {
+      return new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal) {
+          signal.addEventListener('abort', () => {
+            reject(new DOMException('The operation was aborted.', 'AbortError'));
+          });
+        }
+      });
+    });
+
+    const result = await fetchMarketPrices({
+      fetchImpl: fetchMock,
+      timeoutMs: 25,
+      nowMs: 1_700_000_000_000,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.fromCache).toBe(false);
+    expect(result.prices).toEqual({ USD: null, EUR: null, XAU_G: null, BTC: null });
+    expect(result.errors).toHaveLength(2);
+  });
 });

@@ -229,6 +229,26 @@ describe('CSV export & parse', () => {
     }
   });
 
+  it('escapes tab and carriage-return prefixed formula payloads in CSV export', () => {
+    const txs: Transaction[] = [
+      {
+        id: 'tx_tab_cr',
+        type: 'expense',
+        amount: 1000,
+        date: '2025-05-05',
+        accountId: 'acc_1',
+        payee: '\t=1+1',
+        note: '\r+1',
+        createdAt: '2025-05-05T10:00:00.000Z',
+        updatedAt: '2025-05-05T10:00:00.000Z',
+      },
+    ];
+
+    const csv = exportTransactionsCSV(txs, accounts, categories);
+    expect(csv).toContain("'\t=1+1");
+    expect(csv).toContain('"\'\r+1"');
+  });
+
   it('parses Turkish amounts and dates, infers type, and reports skipped rows', () => {
     const csv = [
       '\uFEFFTarih;Tür;Tutar (TL);Açıklama;Kategori',

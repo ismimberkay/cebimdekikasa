@@ -288,6 +288,72 @@ describe('migrateLegacyToV3', () => {
     expect(overridden.report.unitUsed).toBe('tl');
     expect(overridden.payload.transactions[0]?.amount).toBe(10000);
   });
+
+  it('preserves recurringPlans.campaignEndDate as cashback.until and expenses.description as note', () => {
+    const result = migrateLegacyToV3({
+      dataVersion: 2,
+      expenses: [
+        {
+          merchant: 'Migros',
+          amount: 12000,
+          isoDate: '2025-04-10',
+          description: 'Haftalık mutfak alışverişi',
+        },
+      ],
+      recurringPlans: [
+        {
+          name: 'YouTube Premium',
+          amount: 7999,
+          day: 5,
+          cashbackType: 'percent',
+          cashbackValue: 50,
+          campaignEndDate: '2025-12-31',
+          startDate: '2025-01-05',
+        },
+      ],
+    });
+
+    expect(result.payload.transactions[0]?.note).toBe('Haftalık mutfak alışverişi');
+    expect(result.payload.recurringRules[0]?.cashback).toEqual({
+      type: 'percent',
+      value: 50,
+      until: '2025-12-31',
+    });
+  });
+
+  it('skips asset-related balanceLogs without assetId to prevent double counting', () => {
+    const result = migrateLegacyToV3({
+      dataVersion: 2,
+      balanceLogs: [
+        { title: 'Varlık Satışı (Tümü): Gram Altın', amount: 700000, isoDate: '2025-04-01' },
+        { title: 'Düzenleme: USD alımı', amount: -38000, isoDate: '2025-04-02' },
+        { title: 'İptal: BTC', amount: 100000, isoDate: '2025-04-03' },
+        { title: 'Bağımsız Gelir', amount: 250000, isoDate: '2025-04-04' },
+      ],
+    });
+
+    expect(result.payload.transactions).toHaveLength(1);
+    expect(result.payload.transactions[0]?.payee).toBe('Bağımsız Gelir');
+  });
+
+  it('migrates scientific-notation BTC quantity (1e-7) cleanly as "0.0000001"', () => {
+    const result = migrateLegacyToV3({
+      dataVersion: 2,
+      assets: [
+        {
+          type: 'btc',
+          amount: 0.0000001,
+          price: 350000000,
+          isoDate: '2025-04-05',
+          tradeType: 'buy',
+        },
+      ],
+    });
+
+    expect(result.payload.assetTrades).toHaveLength(1);
+    expect(result.payload.assetTrades[0]?.symbol).toBe('BTC');
+    expect(result.payload.assetTrades[0]?.quantity).toBe('0.0000001');
+  });
 });
 
 describe('importLegacyIntoDb', () => {
@@ -331,5 +397,27 @@ describe('importLegacyIntoDb', () => {
 
     const currentAccounts = await listAccounts(db);
     expect(currentAccounts.some((a) => a.name === 'World')).toBe(true);
+  });
+
+  it('throws on ambiguous legacy unit without unitOverride and leaves existing DB intact', async () => {
+    await seedDefaultData(db);
+    await createTransaction(db, {
+      type: 'expense',
+      amount: 4200,
+      date: '2025-03-01',
+      accountId: DEFAULT_CASH_ACCOUNT_ID,
+      payee: 'Untouched Existing Tx',
+    });
+
+    await expect(
+      importLegacyIntoDb(db, {
+        expenses: [{ merchant: 'Simit', amount: 20, isoDate: '2025-04-01' }],
+      }),
+    ).rejects.toThrow(/unit confirmation/i);
+
+    const txs = await listTransactions(db);
+    expect(txs).toHaveLength(1);
+    expect(txs[0]?.payee).toBe('Untouched Existing Tx');
+    expect(await db.meta.get(PRE_MIGRATION_BACKUP_KEY)).toBeUndefined();
   });
 });
