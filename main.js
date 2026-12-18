@@ -1104,6 +1104,7 @@ function addExpense() {
 }
 
 function updateDashboard() {
+    if (!document.getElementById('transaction-history')) return;
     renderDropdowns('exp');
     let displayList = [];
     const rawList = state.expenses.slice().sort((a, b) => {
@@ -1176,6 +1177,7 @@ function updateDashboard() {
 }
 
 function renderCreditPage() {
+    if (document.body.dataset.page !== 'credit') return;
     const viewSelect = document.getElementById('view-card-select');
     if (viewSelect) {
         let options = '<option value="all">Tüm Kartlar (Genel Durum)</option>';
@@ -3871,6 +3873,7 @@ function showDayDetails(dateStr, expenses, recurring) {
 }
 
 function renderSavingsPage() {
+    if (!document.getElementById('asset-list') || !document.getElementById('asset-history-list')) return;
     // --- EKLENEN KISIM: Cüzdan Bakiyesini Başlıkta Göster ---
     const walletBalance = state.balanceLogs.reduce((sum, log) => sum + Number(log.amount), 0);
     const greetingP = document.querySelector('.greeting p');
