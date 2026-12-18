@@ -57,8 +57,16 @@ function getSymbolLabel(symbol: string): string {
 function formatQty(qty: number): string {
   return new Intl.NumberFormat('tr-TR', {
     minimumFractionDigits: 0,
-    maximumFractionDigits: 6,
+    maximumFractionDigits: 8,
   }).format(qty);
+}
+
+function formatExactQty(qty: number): string {
+  if (!Number.isFinite(qty) || qty <= 0) {
+    return '0';
+  }
+  const fixed = qty.toFixed(8).replace(/\.?0+$/, '');
+  return fixed.length > 0 ? fixed : '0';
 }
 
 interface TradeFormErrors {
@@ -122,20 +130,25 @@ export function SavingsPage() {
     return [...SYMBOL_OPTIONS, { value: symbol, label: getSymbolLabel(symbol) }];
   }, [symbol]);
 
+  const defaultCashAccountId = useMemo(
+    () => activeAccounts.find((a) => a.type !== 'credit')?.id ?? activeAccounts[0]?.id ?? '',
+    [activeAccounts],
+  );
+
   const openTradeModal = (defaultSide: AssetSide = 'buy') => {
     setSide(defaultSide);
     setSymbol('XAU_G');
     setQuantity('');
     setUnitPrice(marketPrices.XAU_G ?? null);
     setDate(getTodayISO());
-    setCashAccountId(activeAccounts[0]?.id ?? '');
+    setCashAccountId(defaultCashAccountId);
     setNote('');
     setErrors({});
     setModalOpen(true);
   };
 
   const openSellAllModal = (pos: AssetPosition) => {
-    const normalizedQty = Number(pos.quantity.toFixed(6)).toString();
+    const normalizedQty = formatExactQty(pos.quantity);
     if (!canSell(assetTrades, pos.symbol, normalizedQty)) {
       return;
     }
@@ -144,7 +157,7 @@ export function SavingsPage() {
     setQuantity(normalizedQty);
     setUnitPrice(pos.marketPrice ?? (pos.averageUnitCost > 0 ? pos.averageUnitCost : null));
     setDate(getTodayISO());
-    setCashAccountId(activeAccounts[0]?.id ?? '');
+    setCashAccountId(defaultCashAccountId);
     setNote(`${getSymbolLabel(pos.symbol)} tüm pozisyon satışı`);
     setErrors({});
     setModalOpen(true);
@@ -376,7 +389,7 @@ export function SavingsPage() {
                 {portfolio.positions.map((pos) => {
                   const sellable =
                     pos.quantity > 0 &&
-                    canSell(assetTrades, pos.symbol, Number(pos.quantity.toFixed(6)).toString());
+                    canSell(assetTrades, pos.symbol, formatExactQty(pos.quantity));
                   return (
                     <tr key={pos.symbol}>
                       <td>{getSymbolLabel(pos.symbol)}</td>

@@ -608,6 +608,7 @@ export function DashboardPage({
                   className="ck-field__control"
                   aria-label="Hızlı yeni kategori adı"
                   placeholder="Yeni gider kategorisi adı"
+                  maxLength={80}
                   value={newQuickCatName}
                   onChange={(e) => {
                     setNewQuickCatName(e.target.value);
@@ -621,6 +622,7 @@ export function DashboardPage({
                       void handleQuickAddCategory();
                     } else if (e.key === 'Escape') {
                       setAddingQuickCat(false);
+                      setNewQuickCatError(undefined);
                     }
                   }}
                 />
@@ -726,151 +728,6 @@ export function DashboardPage({
           )}
         </Card>
       </div>
-
-      <Card title="Hızlı Harcama Ekle" compact>
-        <form className="ck-stack" onSubmit={(e) => void handleQuickExpenseSubmit(e)} noValidate>
-          <div className="ck-quick-expense-grid">
-            <Input
-              label="Harcama Yeri"
-              placeholder="Örn. Migros, Kahve"
-              value={quickPayee}
-              list={quickPayeeListId}
-              onChange={(e) => setQuickPayee(e.target.value)}
-            />
-            <MoneyInput
-              label="Tutar"
-              value={quickAmount}
-              onChange={(val) => {
-                setQuickAmount(val);
-                if (quickErrors.amount) {
-                  setQuickErrors((prev) => ({ ...prev, amount: undefined }));
-                }
-              }}
-              error={quickErrors.amount}
-              required
-            />
-            <Select
-              label="Hesap / Kart"
-              options={activeAccounts.map((a) => ({ value: a.id, label: a.name }))}
-              value={effectiveQuickAccountId}
-              onChange={(e) => {
-                setQuickAccountId(e.target.value);
-                setQuickInstallments('1');
-              }}
-              error={quickErrors.accountId}
-              placeholder="Hesap seçin"
-            />
-            <div className="ck-cat-select-row">
-              <Select
-                label="Kategori"
-                options={expenseCategories.map((c) => ({ value: c.id, label: c.name }))}
-                value={effectiveQuickCategoryId}
-                onChange={(e) => setQuickCategoryId(e.target.value)}
-                placeholder="Kategori seçin"
-              />
-              <button
-                type="button"
-                className="ck-cat-add-trigger"
-                aria-label="Hızlı yeni kategori ekle"
-                aria-expanded={addingQuickCat}
-                title="Yeni kategori ekle"
-                onClick={() => {
-                  setAddingQuickCat((prev) => !prev);
-                  setNewQuickCatError(undefined);
-                }}
-              >
-                <Plus size={16} aria-hidden="true" />
-              </button>
-            </div>
-            <DateInput
-              label="Tarih"
-              value={quickDate}
-              onChange={(e) => setQuickDate(e.target.value)}
-              error={quickErrors.date}
-            />
-            {showQuickInstallments && (
-              <Input
-                label="Taksit (1–24)"
-                type="number"
-                min={1}
-                max={24}
-                value={quickInstallments}
-                onChange={(e) => setQuickInstallments(e.target.value)}
-                error={quickErrors.installmentCount}
-              />
-            )}
-          </div>
-
-          <datalist id={quickPayeeListId}>
-            {payeeSuggestions.map((item) => (
-              <option key={item} value={item} />
-            ))}
-          </datalist>
-
-          {addingQuickCat && (
-            <div className="ck-inline-cat-add">
-              <div className="ck-inline-cat-add__row">
-                <input
-                  type="text"
-                  className="ck-field__control"
-                  aria-label="Hızlı yeni kategori adı"
-                  placeholder="Yeni gider kategorisi adı"
-                  value={newQuickCatName}
-                  onChange={(e) => {
-                    setNewQuickCatName(e.target.value);
-                    if (newQuickCatError) {
-                      setNewQuickCatError(undefined);
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      void handleQuickAddCategory();
-                    } else if (e.key === 'Escape') {
-                      setAddingQuickCat(false);
-                    }
-                  }}
-                />
-                <Button
-                  variant="primary"
-                  size="sm"
-                  disabled={savingQuickCat}
-                  onClick={() => void handleQuickAddCategory()}
-                >
-                  <Check size={14} aria-hidden="true" />
-                  <span>Ekle</span>
-                </Button>
-                <button
-                  type="button"
-                  className="ck-icon-btn"
-                  aria-label="Hızlı kategori eklemeyi kapat"
-                  onClick={() => {
-                    setAddingQuickCat(false);
-                    setNewQuickCatError(undefined);
-                  }}
-                >
-                  <X size={16} aria-hidden="true" />
-                </button>
-              </div>
-              {newQuickCatError && (
-                <span className="ck-field__error" role="alert">
-                  {newQuickCatError}
-                </span>
-              )}
-            </div>
-          )}
-
-          <div className="ck-quick-expense-footer">
-            <span className="ck-muted">
-              Gelir veya transfer için üstteki &ldquo;Yeni İşlem&rdquo; düğmesini ya da N tuşunu
-              kullanabilirsiniz.
-            </span>
-            <Button type="submit" variant="primary" size="sm" disabled={quickSaving}>
-              Kaydet
-            </Button>
-          </div>
-        </form>
-      </Card>
 
       <div className="ck-grid-2">
         <Card
