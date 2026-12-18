@@ -252,6 +252,7 @@ async function saveToFile() {
             balanceLogs: state.balanceLogs,
             isDark: state.isDark,
             isPrivacyMode: state.isPrivacyMode,
+            dataVersion: state.dataVersion,
             lastSync: new Date().toISOString()
         };
 
@@ -2510,6 +2511,30 @@ window.changeSyncFile = function () {
     else console.error('Restore input not found!');
 };
 
+function guessBackupMoneyUnit(data) {
+    const values = [];
+    const collect = (list, key) => (Array.isArray(list) ? list : []).forEach(item => {
+        const v = Number(item && item[key]);
+        if (Number.isFinite(v) && v !== 0) values.push(Math.abs(v));
+    });
+    collect(data.expenses, 'amount');
+    collect(data.balanceLogs, 'amount');
+    collect(data.cards, 'limit');
+    collect(data.recurringPlans, 'amount');
+    collect(data.recurringIncome, 'amount');
+    collect(data.assets, 'price');
+
+    if (values.length === 0) return 'kurus';
+    const sorted = values.slice().sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)];
+    const hasFraction = values.some(v => !Number.isInteger(v));
+
+    if (hasFraction) return median >= 10000 ? 'unknown' : 'tl';
+    if (median >= 10000) return 'kurus';
+    if (median < 100) return 'tl';
+    return 'unknown';
+}
+
 window.restoreBackup = function (eventOrInput) {
     // Handle both direct element pass and event object
     let input = eventOrInput;
@@ -2527,67 +2552,85 @@ window.restoreBackup = function (eventOrInput) {
                 // Validate & clean before anything touches localStorage
                 const data = sanitizeBackupData(raw);
 
-                // Temel Veriler
-                const defaultMethods = ['Nakit', 'Havale / EFT'];
-                const defaultCats = ['Market', 'Yemek', 'Ulaşım', 'Teknoloji', 'Online Alışveriş', 'Fatura', 'Giyim', 'Sağlık', 'Eğlence', 'Diğer'];
+                const commitRestore = (version) => {
+                    // Temel Veriler
+                    const defaultMethods = ['Nakit', 'Havale / EFT'];
+                    const defaultCats = ['Market', 'Yemek', 'Ulaşım', 'Teknoloji', 'Online Alışveriş', 'Fatura', 'Giyim', 'Sağlık', 'Eğlence', 'Diğer'];
 
-                // Merge Sets to avoid duplicates
-                const methodsSet = new Set([...defaultMethods, ...(data.methods || [])]);
-                const catsSet = new Set([...defaultCats, ...(data.categories || [])]);
+                    // Merge Sets to avoid duplicates
+                    const methodsSet = new Set([...defaultMethods, ...(data.methods || [])]);
+                    const catsSet = new Set([...defaultCats, ...(data.categories || [])]);
 
-                localStorage.setItem('exp_logs', JSON.stringify(data.expenses || []));
-                localStorage.setItem('exp_cards', JSON.stringify(data.cards || []));
-                localStorage.setItem('exp_methods', JSON.stringify([...methodsSet]));
-                localStorage.setItem('exp_cats', JSON.stringify([...catsSet]));
-                if (data.merchants) localStorage.setItem('exp_merchants', JSON.stringify(data.merchants));
+                    localStorage.setItem('exp_logs', JSON.stringify(data.expenses || []));
+                    localStorage.setItem('exp_cards', JSON.stringify(data.cards || []));
+                    localStorage.setItem('exp_methods', JSON.stringify([...methodsSet]));
+                    localStorage.setItem('exp_cats', JSON.stringify([...catsSet]));
+                    if (data.merchants) localStorage.setItem('exp_merchants', JSON.stringify(data.merchants));
 
-                // Yeni Eklenenler (Eksikse boş array atar)
-                localStorage.setItem('exp_recurring_plans', JSON.stringify(data.recurringPlans || []));
-                localStorage.setItem('exp_recurring_income', JSON.stringify(data.recurringIncome || []));
-                localStorage.setItem('exp_balance_logs', JSON.stringify(data.balanceLogs || []));
-                localStorage.setItem('exp_assets', JSON.stringify(data.assets || []));
+                    // Yeni Eklenenler (Eksikse boş array atar)
+                    localStorage.setItem('exp_recurring_plans', JSON.stringify(data.recurringPlans || []));
+                    localStorage.setItem('exp_recurring_income', JSON.stringify(data.recurringIncome || []));
+                    localStorage.setItem('exp_balance_logs', JSON.stringify(data.balanceLogs || []));
+                    localStorage.setItem('exp_assets', JSON.stringify(data.assets || []));
 
-                // Ayarlar
-                if (typeof raw.isDark === 'boolean') localStorage.setItem('dark_mode', raw.isDark);
-                if (typeof raw.isPrivacyMode === 'boolean') localStorage.setItem('privacy_mode', raw.isPrivacyMode);
+                    // Ayarlar
+                    if (typeof raw.isDark === 'boolean') localStorage.setItem('dark_mode', raw.isDark);
+                    if (typeof raw.isPrivacyMode === 'boolean') localStorage.setItem('privacy_mode', raw.isPrivacyMode);
 
-                // Yedekleme Tarihini Kaydet (Görünürlük için)
-                let backupDate = null;
+                    // Yedekleme Tarihini Kaydet (Görünürlük için)
+                    let backupDate = null;
 
-                if (raw.lastSync) {
-                    backupDate = new Date(raw.lastSync);
-                } else {
-                    // 1. Dosya adından YYYY-MM-DD (2026-02-05)
-                    const isoMatch = file.name.match(/(\d{4})-(\d{2})-(\d{2})/);
-                    if (isoMatch) {
-                        backupDate = new Date(`${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}T12:00:00`);
+                    if (raw.lastSync) {
+                        backupDate = new Date(raw.lastSync);
                     } else {
-                        // 2. Dosya adından DD.MM.YYYY (05.02.2026)
-                        const dotMatch = file.name.match(/(\d{2})\.(\d{2})\.(\d{4})/);
-                        if (dotMatch) {
-                            backupDate = new Date(`${dotMatch[3]}-${dotMatch[2]}-${dotMatch[1]}T12:00:00`);
-                        } else if (file.lastModified) {
-                            // 3. Dosya metadatasından
-                            backupDate = new Date(file.lastModified);
+                        // 1. Dosya adından YYYY-MM-DD (2026-02-05)
+                        const isoMatch = file.name.match(/(\d{4})-(\d{2})-(\d{2})/);
+                        if (isoMatch) {
+                            backupDate = new Date(`${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}T12:00:00`);
+                        } else {
+                            // 2. Dosya adından DD.MM.YYYY (05.02.2026)
+                            const dotMatch = file.name.match(/(\d{2})\.(\d{2})\.(\d{4})/);
+                            if (dotMatch) {
+                                backupDate = new Date(`${dotMatch[3]}-${dotMatch[2]}-${dotMatch[1]}T12:00:00`);
+                            } else if (file.lastModified) {
+                                // 3. Dosya metadatasından
+                                backupDate = new Date(file.lastModified);
+                            }
                         }
                     }
-                }
 
-                if (!backupDate || isNaN(backupDate.getTime())) {
-                    backupDate = new Date(); // Fallback to now
-                }
+                    if (!backupDate || isNaN(backupDate.getTime())) {
+                        backupDate = new Date(); // Fallback to now
+                    }
 
-                localStorage.setItem('exp_last_sync', backupDate.toISOString());
+                    localStorage.setItem('exp_last_sync', backupDate.toISOString());
 
-                // Reset dataVersion to trigger migration on reload (for legacy backups)
-                if (!raw.dataVersion || Number(raw.dataVersion) < 2) {
-                    localStorage.setItem('exp_data_version', '1');
+                    localStorage.setItem('exp_data_version', String(version));
+
+                    showModal('Tamamlandı', 'Tüm veriler başarıyla yüklendi. Sayfa yenileniyor...');
+                    setTimeout(() => location.reload(), 1500);
+                };
+
+                const rawVersion = Number(raw.dataVersion);
+                if (raw.dataVersion !== undefined && raw.dataVersion !== null && Number.isFinite(rawVersion)) {
+                    commitRestore(rawVersion >= 2 ? rawVersion : 1);
                 } else {
-                    localStorage.setItem('exp_data_version', String(Number(raw.dataVersion)));
+                    const unit = guessBackupMoneyUnit(data);
+                    if (unit === 'kurus') commitRestore(2);
+                    else if (unit === 'tl') commitRestore(1);
+                    else {
+                        const sample = (data.expenses || []).find(x => Number(x.amount)) || (data.balanceLogs || []).find(x => Number(x.amount));
+                        const sampleVal = sample ? Number(sample.amount) : 0;
+                        const sampleText = sample
+                            ? `<br><br>Örnek kayıt: "${escapeHTML(sample.merchant || sample.title || '-')}" = ${escapeHTML(sampleVal)}<br>TL ise: ${formatMoney(Math.round(sampleVal * 100))} ₺<br>Kuruş ise: ${formatMoney(Math.round(sampleVal))} ₺`
+                            : '';
+                        showModal('Tutar Birimi', document.createRange().createContextualFragment(`<div>Bu yedek dosyasında sürüm bilgisi yok. Yedekteki tutarlar TL mi, kuruş mu?${sampleText}</div>`), [
+                            { text: 'Vazgeç', class: 'btn-cancel' },
+                            { text: 'TL', class: 'btn-confirm', onClick: () => { commitRestore(1); return false; } },
+                            { text: 'Kuruş', class: 'btn-confirm', onClick: () => { commitRestore(2); return false; } }
+                        ]);
+                    }
                 }
-
-                showModal('Tamamlandı', 'Tüm veriler başarıyla yüklendi. Sayfa yenileniyor...');
-                setTimeout(() => location.reload(), 1500);
             } else {
                 showModal('Hata', 'Geçersiz veya eski sürüm yedek dosyası.');
             }
@@ -4759,4 +4802,4 @@ window.saveRecurringIncomeFromModal = function () {
     showToast('Kaydedildi', `${name} düzenli gelir olarak eklendi.`);
 };
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { parseTRAmount, parseCurrencyInput };
+if (typeof module !== 'undefined' && module.exports) module.exports = { parseTRAmount, parseCurrencyInput, guessBackupMoneyUnit };
