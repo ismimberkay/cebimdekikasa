@@ -2621,6 +2621,7 @@ window.restoreBackup = function (eventOrInput) {
         }
     };
     reader.readAsText(file);
+    if ('value' in input) input.value = '';
 }
 
 window.confirmReset = function () {
