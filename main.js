@@ -544,7 +544,20 @@ function sanitizeBackupData(data) {
         out.merchants = data.merchants.filter(item => (typeof item === 'string' && item.trim() !== '') || isRecord(item));
     }
 
+    if (out.cards) stripCardCvc(out.cards);
+
     return out;
+}
+
+function stripCardCvc(cards) {
+    let changed = false;
+    (cards || []).forEach(card => {
+        if (card && typeof card === 'object' && 'cvc' in card) {
+            delete card.cvc;
+            changed = true;
+        }
+    });
+    return changed;
 }
 
 // --- PARA GİRİŞİ MASKELEME (CURRENCY INPUT FORMATTING) ---
@@ -700,6 +713,7 @@ function setFavicon() {
 
 function init() {
     migrateToKurus(); // Convert TL → Kuruş if needed (v1→v2)
+    if (stripCardCvc(state.cards)) saveData();
     renderSidebar(); // Auto-render sidebar
     setFavicon();    // Auto-set favicon
     applyTheme();
@@ -1320,11 +1334,9 @@ function updateStatementView() {
     if (cardDigits) cardDigits.textContent = activeCard.last4 ? activeCard.last4 : '----';
     setCardLogo(activeCard.brand || 'visa');
 
-    // Update card back face with CVC and expiry
-    const cvcDisplay = document.getElementById('card-cvc-display');
+    // Update card back face with expiry
     const expiryDisplay = document.getElementById('card-expiry-display');
     const bankDisplay = document.getElementById('card-bank-name');
-    if (cvcDisplay) cvcDisplay.textContent = activeCard.cvc ? activeCard.cvc : '***';
     if (expiryDisplay) expiryDisplay.textContent = activeCard.expiry ? activeCard.expiry : '**/**';
     if (bankDisplay) bankDisplay.textContent = activeCard.name || '-';
 
@@ -1470,7 +1482,6 @@ function openCardManagerModal() {
     const brand = card && card.brand ? card.brand : 'visa';
     const last4 = card && card.last4 ? card.last4 : '';
     const expiry = card && card.expiry ? card.expiry : '';
-    const cvc = card && card.cvc ? card.cvc : '';
 
     const html = `
         <div class="modal-input-group"><label>Kart Adı</label><input type="text" id="new-card-name" value="${card ? escapeHTML(card.name) : ''}" placeholder="Örn: Bonus, Axess"></div>
@@ -1490,7 +1501,7 @@ function openCardManagerModal() {
             </div>
         </div>
 
-        <!-- Opsiyonel: CVC ve Son Kullanma Tarihi -->
+        <!-- Opsiyonel: Son Kullanma Tarihi -->
         <div style="display:flex; gap:10px; margin-top:5px;">
             <div class="modal-input-group" style="flex:1;">
                 <label>Son Kullanma <small style="color:var(--text-light)">(Opsiyonel)</small></label>
@@ -1498,14 +1509,8 @@ function openCardManagerModal() {
                     oninput="let v=this.value.replace(/[^0-9]/g,''); if(v.length>=2){v=v.slice(0,2)+'/'+v.slice(2,4);} this.value=v.slice(0,5);"
                     style="font-family:monospace; letter-spacing:2px;">
             </div>
-            <div class="modal-input-group" style="flex:1;">
-                <label>CVC <small style="color:var(--text-light)">(Opsiyonel)</small></label>
-                <input type="text" id="new-card-cvc" value="${escapeHTML(cvc)}" maxlength="3" placeholder="123" 
-                    oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 3);"
-                    style="font-family:monospace; letter-spacing:2px;">
-            </div>
         </div>
-        <small style="color:var(--text-light); display:block; margin-top:5px;"><i class="fa-solid fa-shield-halved"></i> CVC ve Son Kullanma tarihi sadece görsel amaçlıdır, şifreli saklanır.</small>
+        <small style="color:var(--text-light); display:block; margin-top:5px;"><i class="fa-solid fa-shield-halved"></i> Son kullanma tarihi sadece görsel amaçlıdır.</small>
 
         <div class="modal-input-group"><label>Hesap Kesim Günü (1-31)</label><input type="number" id="new-card-cutoff" value="${card ? card.cutoff : ''}" min="1" max="31"></div>
         <div class="modal-input-group"><label>Kart Limiti (TL)</label><input type="number" id="new-card-limit" value="${card ? toTL(card.limit) : ''}" step="0.01" placeholder="Limit"></div>
@@ -1527,7 +1532,6 @@ function saveCardProcess(editId = null) {
     const brand = document.getElementById('new-card-brand').value;
     const last4 = document.getElementById('new-card-last4').value;
     const expiry = document.getElementById('new-card-expiry').value.trim();
-    const cvc = document.getElementById('new-card-cvc').value.trim();
 
     if (name && cutoff >= 1 && cutoff <= 31 && limit > 0) {
         if (editId) {
@@ -1540,7 +1544,7 @@ function saveCardProcess(editId = null) {
                 state.cards[cardIndex].brand = brand;
                 state.cards[cardIndex].last4 = last4;
                 state.cards[cardIndex].expiry = expiry;
-                state.cards[cardIndex].cvc = cvc;
+                delete state.cards[cardIndex].cvc;
 
                 if (name !== oldName) {
                     state.expenses.forEach(ex => { if (ex.method === oldName) ex.method = name; });
@@ -1551,7 +1555,7 @@ function saveCardProcess(editId = null) {
                 showToast('Güncellendi', 'Kart bilgileri güncellendi.');
             }
         } else {
-            const newCard = { id: generateUniqueId(), name, cutoff, limit, brand, last4, expiry, cvc };
+            const newCard = { id: generateUniqueId(), name, cutoff, limit, brand, last4, expiry };
             state.cards.push(newCard);
             if (!state.methods.includes(name)) state.methods.push(name);
             state.activeViewCardId = newCard.id;
