@@ -114,6 +114,23 @@
   background-color: var(--color-danger);
 }
 
+.ck-chart__dot--brand {
+  background-color: var(--color-brand);
+}
+
+.ck-line-chart__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 140px;
+  padding: var(--space-5);
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--color-border-strong);
+  color: var(--color-text-muted);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
 .ck-chart__svg {
   width: 100%;
   height: auto;

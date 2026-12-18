@@ -14,7 +14,8 @@ import { formatTRY } from '../../core/money';
 import type { AssetSide, AssetTrade, KnownAssetSymbol, Money } from '../../core/types';
 import { db } from '../../data/db';
 import { addTrade, removeTrade } from '../../data/repositories';
-import { calculatePortfolio, canSell } from '../../domain/portfolio';
+import { buildPortfolioCostHistory, calculatePortfolio, canSell } from '../../domain/portfolio';
+import type { AssetPosition } from '../../domain/portfolio';
 import {
   Badge,
   Button,
@@ -22,6 +23,7 @@ import {
   DateInput,
   EmptyState,
   Input,
+  LineChart,
   Modal,
   MoneyInput,
   Select,
@@ -29,6 +31,7 @@ import {
   Tabs,
   useToast,
 } from '../../ui';
+import type { LineChartPoint } from '../../ui';
 
 const SYMBOL_LABELS: Record<KnownAssetSymbol, string> = {
   XAU_G: 'Gram Altın (XAU)',
@@ -81,7 +84,7 @@ export function SavingsPage() {
   const [deleteTarget, setDeleteTarget] = useState<AssetTrade | null>(null);
 
   const [side, setSide] = useState<AssetSide>('buy');
-  const [symbol, setSymbol] = useState<KnownAssetSymbol>('XAU_G');
+  const [symbol, setSymbol] = useState<string>('XAU_G');
   const [quantity, setQuantity] = useState('');
   const [unitPrice, setUnitPrice] = useState<Money | null>(null);
   const [date, setDate] = useState(() => getTodayISO());
@@ -101,6 +104,24 @@ export function SavingsPage() {
     [assetTrades, marketPrices],
   );
 
+  const historyChartPoints = useMemo<LineChartPoint[]>(() => {
+    const history = buildPortfolioCostHistory(assetTrades, portfolio.totalCurrentValue);
+    return history.map((pt) => ({
+      label: pt.label,
+      value: pt.value,
+      highlight: pt.isCurrentValue,
+    }));
+  }, [assetTrades, portfolio.totalCurrentValue]);
+
+  const hasCurrentMarketPoint = historyChartPoints.some((pt) => pt.highlight);
+
+  const modalSymbolOptions = useMemo(() => {
+    if (SYMBOL_OPTIONS.some((opt) => opt.value === symbol)) {
+      return [...SYMBOL_OPTIONS];
+    }
+    return [...SYMBOL_OPTIONS, { value: symbol, label: getSymbolLabel(symbol) }];
+  }, [symbol]);
+
   const openTradeModal = (defaultSide: AssetSide = 'buy') => {
     setSide(defaultSide);
     setSymbol('XAU_G');
@@ -113,11 +134,29 @@ export function SavingsPage() {
     setModalOpen(true);
   };
 
-  const handleSymbolChange = (nextSymbol: KnownAssetSymbol) => {
+  const openSellAllModal = (pos: AssetPosition) => {
+    const normalizedQty = Number(pos.quantity.toFixed(6)).toString();
+    if (!canSell(assetTrades, pos.symbol, normalizedQty)) {
+      return;
+    }
+    setSide('sell');
+    setSymbol(pos.symbol);
+    setQuantity(normalizedQty);
+    setUnitPrice(pos.marketPrice ?? (pos.averageUnitCost > 0 ? pos.averageUnitCost : null));
+    setDate(getTodayISO());
+    setCashAccountId(activeAccounts[0]?.id ?? '');
+    setNote(`${getSymbolLabel(pos.symbol)} tüm pozisyon satışı`);
+    setErrors({});
+    setModalOpen(true);
+  };
+
+  const handleSymbolChange = (nextSymbol: string) => {
     setSymbol(nextSymbol);
-    const live = marketPrices[nextSymbol];
-    if (live !== null && live !== undefined) {
-      setUnitPrice(live);
+    if (nextSymbol in SYMBOL_LABELS) {
+      const live = marketPrices[nextSymbol as KnownAssetSymbol];
+      if (live !== null && live !== undefined) {
+        setUnitPrice(live);
+      }
     }
   };
 
@@ -294,6 +333,30 @@ export function SavingsPage() {
         </div>
       </Card>
 
+      <Card title="Portföy Maliyet Değişimi">
+        <div className="ck-stack">
+          {historyChartPoints.length > 0 && (
+            <div className="ck-chart__legend">
+              <span className="ck-chart__legend-item">
+                <span className="ck-chart__dot ck-chart__dot--brand" aria-hidden="true" />
+                <span>Toplam Maliyet</span>
+              </span>
+              {hasCurrentMarketPoint && (
+                <span className="ck-chart__legend-item">
+                  <span className="ck-chart__dot ck-chart__dot--income" aria-hidden="true" />
+                  <span>Güncel Piyasa Değeri</span>
+                </span>
+              )}
+            </div>
+          )}
+          <LineChart
+            data={historyChartPoints}
+            ariaLabel="Portföy maliyet ve güncel değer değişim grafiği"
+            emptyMessage="Varlık alım işlemi eklediğinizde portföy maliyet değişim grafiği burada görünecektir."
+          />
+        </div>
+      </Card>
+
       <Card title="Portföy Pozisyonları">
         {portfolio.positions.length > 0 ? (
           <div className="ck-table-wrap">
@@ -306,35 +369,54 @@ export function SavingsPage() {
                   <th className="ck-table__num">Güncel Fiyat</th>
                   <th className="ck-table__num">Güncel Değer</th>
                   <th className="ck-table__num">Açık K/Z</th>
+                  <th className="ck-table__num">İşlem</th>
                 </tr>
               </thead>
               <tbody>
-                {portfolio.positions.map((pos) => (
-                  <tr key={pos.symbol}>
-                    <td>{getSymbolLabel(pos.symbol)}</td>
-                    <td className="ck-table__num num privacy-blur">{formatQty(pos.quantity)}</td>
-                    <td className="ck-table__num num privacy-blur">
-                      {formatTRY(pos.averageUnitCost)}
-                    </td>
-                    <td className="ck-table__num num">
-                      {pos.marketPrice !== null ? formatTRY(pos.marketPrice) : 'Bilinmiyor'}
-                    </td>
-                    <td className="ck-table__num num privacy-blur">
-                      {pos.currentValue !== null ? formatTRY(pos.currentValue) : 'Bilinmiyor'}
-                    </td>
-                    <td
-                      className={`ck-table__num num privacy-blur ${
-                        pos.unrealizedPnL === null
-                          ? ''
-                          : pos.unrealizedPnL >= 0
-                            ? 'ck-amount--income'
-                            : 'ck-amount--expense'
-                      }`}
-                    >
-                      {pos.unrealizedPnL !== null ? formatTRY(pos.unrealizedPnL) : 'Bilinmiyor'}
-                    </td>
-                  </tr>
-                ))}
+                {portfolio.positions.map((pos) => {
+                  const sellable =
+                    pos.quantity > 0 &&
+                    canSell(assetTrades, pos.symbol, Number(pos.quantity.toFixed(6)).toString());
+                  return (
+                    <tr key={pos.symbol}>
+                      <td>{getSymbolLabel(pos.symbol)}</td>
+                      <td className="ck-table__num num privacy-blur">{formatQty(pos.quantity)}</td>
+                      <td className="ck-table__num num privacy-blur">
+                        {formatTRY(pos.averageUnitCost)}
+                      </td>
+                      <td className="ck-table__num num">
+                        {pos.marketPrice !== null ? formatTRY(pos.marketPrice) : 'Bilinmiyor'}
+                      </td>
+                      <td className="ck-table__num num privacy-blur">
+                        {pos.currentValue !== null ? formatTRY(pos.currentValue) : 'Bilinmiyor'}
+                      </td>
+                      <td
+                        className={`ck-table__num num privacy-blur ${
+                          pos.unrealizedPnL === null
+                            ? ''
+                            : pos.unrealizedPnL >= 0
+                              ? 'ck-amount--income'
+                              : 'ck-amount--expense'
+                        }`}
+                      >
+                        {pos.unrealizedPnL !== null ? formatTRY(pos.unrealizedPnL) : 'Bilinmiyor'}
+                      </td>
+                      <td className="ck-table__num">
+                        {sellable ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => openSellAllModal(pos)}
+                          >
+                            Tümünü Sat
+                          </Button>
+                        ) : (
+                          <span className="ck-muted">Kapalı</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -426,9 +508,9 @@ export function SavingsPage() {
           />
           <Select
             label="Varlık"
-            options={SYMBOL_OPTIONS}
+            options={modalSymbolOptions}
             value={symbol}
-            onChange={(e) => handleSymbolChange(e.target.value as KnownAssetSymbol)}
+            onChange={(e) => handleSymbolChange(e.target.value)}
           />
           <div className="ck-form-grid ck-form-grid--2">
             <Input
