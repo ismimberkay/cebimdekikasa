@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
+  Compass,
   Download,
   ExternalLink,
   FileSpreadsheet,
@@ -12,6 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { ONBOARDING_META_KEY, useAppData } from '../../app/AppDataContext';
+import type { RouteId } from '../../app/router';
 import { formatTRY } from '../../core/money';
 import type { CategoryKind, ThemeMode } from '../../core/types';
 import {
@@ -54,7 +57,12 @@ const COLOR_OPTIONS = [
   { value: '#6B7280', label: 'Gri' },
 ];
 
-export function SettingsPage() {
+export interface SettingsPageProps {
+  onNavigate?: (route: RouteId) => void;
+  onStartTour?: (startStep?: number) => void;
+}
+
+export function SettingsPage({ onNavigate, onStartTour }: SettingsPageProps) {
   const {
     accounts,
     activeAccounts,
@@ -539,18 +547,31 @@ export function SettingsPage() {
         <div className="ck-stack">
           <p className="ck-muted">
             Cebimdeki Kasa tamamen cihazınızda çalışır ve sunucuya veri göndermez. Hata bildirimi
-            veya önerileriniz için doğrudan e-posta gönderebilir ya da GitHub Issues açabilirsiniz.
+            veya önerileriniz için doğrudan e-posta gönderebilir, rehbere göz atabilir ya da GitHub
+            Issues açabilirsiniz.
           </p>
           <div className="ck-row">
+            {onStartTour && (
+              <Button variant="primary" size="sm" onClick={() => onStartTour(0)}>
+                <Compass size={15} aria-hidden="true" />
+                <span>Uygulama Turunu Başlat</span>
+              </Button>
+            )}
+            {onNavigate && (
+              <Button variant="secondary" size="sm" onClick={() => onNavigate('guide')}>
+                <BookOpen size={15} aria-hidden="true" />
+                <span>Rehber &amp; SSS</span>
+              </Button>
+            )}
             <a
-              href="mailto:destek@cebimdekikasa.local?subject=Cebimdeki%20Kasa%20Geri%20Bildirim"
+              href="mailto:berkaymanci@gmail.com?subject=Cebimdeki%20Kasa%20Geri%20Bildirim"
               className="ck-btn ck-btn--secondary ck-btn--sm"
             >
               <Mail size={15} aria-hidden="true" />
-              <span>E-posta Gönder</span>
+              <span>berkaymanci@gmail.com</span>
             </a>
             <a
-              href="https://github.com/berkaymanci/cebimdekikasa/issues"
+              href="https://github.com/ismimberkay/cebimdekikasa/issues"
               target="_blank"
               rel="noreferrer"
               className="ck-btn ck-btn--secondary ck-btn--sm"

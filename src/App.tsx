@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   BarChart3,
+  BookOpen,
   Calendar,
   CalendarClock,
   CreditCard,
@@ -20,6 +21,7 @@ import { AnalysisPage } from './features/analysis/AnalysisPage';
 import { BudgetsPage } from './features/budgets/BudgetsPage';
 import { CalendarPage } from './features/calendar/CalendarPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
+import { GuidePage } from './features/guide/GuidePage';
 import { OnboardingModal } from './features/onboarding/OnboardingModal';
 import { RecurringPage } from './features/recurring/RecurringPage';
 import { SavingsPage } from './features/savings/SavingsPage';
@@ -39,6 +41,7 @@ const NAV_ITEMS: ReadonlyArray<NavItem> = [
   { id: 'analysis', label: 'Analiz', icon: <BarChart3 size={18} />, mobileVisible: false },
   { id: 'calendar', label: 'Takvim', icon: <Calendar size={18} />, mobileVisible: false },
   { id: 'settings', label: 'Ayarlar', icon: <Settings size={18} />, mobileVisible: false },
+  { id: 'guide', label: 'Rehber & SSS', icon: <BookOpen size={18} />, mobileVisible: false },
 ];
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -197,7 +200,9 @@ function AppContent() {
       case 'calendar':
         return <CalendarPage />;
       case 'settings':
-        return <SettingsPage />;
+        return <SettingsPage onNavigate={navigate} />;
+      case 'guide':
+        return <GuidePage onNavigate={navigate} onQuickAdd={openQuickAdd} />;
     }
   };
 
