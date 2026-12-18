@@ -36,16 +36,27 @@ interface SymbolAccumulator {
   realizedPnL: Money;
 }
 
+function compareTrades(a: AssetTrade, b: AssetTrade): number {
+  const dateCmp = compareISODate(a.date, b.date);
+  if (dateCmp !== 0) {
+    return dateCmp;
+  }
+  if (a.side === b.side) {
+    return 0;
+  }
+  return a.side === 'buy' ? -1 : 1;
+}
+
 export function calculatePortfolio(
   trades: readonly AssetTrade[],
   marketPrices: MarketPriceMap,
 ): PortfolioSummary {
-  const sorted = [...trades].sort((a, b) => compareISODate(a.date, b.date));
+  const sorted = [...trades].sort(compareTrades);
   const map = new Map<string, SymbolAccumulator>();
 
   for (const trade of sorted) {
     const qty = parseQuantity(trade.quantity);
-    if (!Number.isFinite(qty)) {
+    if (!Number.isFinite(qty) || !Number.isFinite(trade.unitPrice) || trade.unitPrice < 0) {
       continue;
     }
 
@@ -83,7 +94,7 @@ export function calculatePortfolio(
   for (const [symbol, acc] of map.entries()) {
     const rawPrice = marketPrices[symbol];
     const marketPrice =
-      typeof rawPrice === 'number' && Number.isFinite(rawPrice) ? rawPrice : null;
+      typeof rawPrice === 'number' && Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : null;
 
     const averageUnitCost =
       acc.quantity > QTY_EPSILON ? Math.round(acc.totalCost / acc.quantity) : 0;
@@ -142,14 +153,12 @@ export function canSell(
     return false;
   }
 
-  const sorted = trades
-    .filter((t) => t.symbol === symbol)
-    .sort((a, b) => compareISODate(a.date, b.date));
+  const sorted = trades.filter((t) => t.symbol === symbol).sort(compareTrades);
 
   let held = 0;
   for (const trade of sorted) {
     const qty = parseQuantity(trade.quantity);
-    if (!Number.isFinite(qty)) {
+    if (!Number.isFinite(qty) || !Number.isFinite(trade.unitPrice) || trade.unitPrice < 0) {
       continue;
     }
     if (trade.side === 'buy') {

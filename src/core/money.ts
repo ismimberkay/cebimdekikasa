@@ -113,8 +113,8 @@ export function toKurus(tl: number): Money {
   if (!Number.isFinite(tl)) {
     return Number.NaN;
   }
-  const kurus = Math.round(tl * 100);
-  return kurus === 0 ? 0 : kurus;
+  const res = Math.sign(tl) * Math.round(Math.abs(tl) * 100 + 1e-9);
+  return res === 0 ? 0 : res;
 }
 
 export function fromKurus(kurus: Money): number {
@@ -146,7 +146,7 @@ export function calculateCashback(
   cashback?: CashbackConfig,
   referenceDate?: ISODate,
 ): Money {
-  if (!cashback || amountKurus <= 0) {
+  if (!cashback || !Number.isFinite(amountKurus) || amountKurus <= 0) {
     return 0;
   }
   if (cashback.until && referenceDate && compareISODate(referenceDate, cashback.until) > 0) {

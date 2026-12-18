@@ -71,6 +71,9 @@ export function calculatePeriodCashflow(
     if (tx.type === 'transfer') {
       continue;
     }
+    if (tx.assetTradeId !== undefined) {
+      continue;
+    }
     if (compareISODate(tx.date, startDate) < 0 || compareISODate(tx.date, endDate) > 0) {
       continue;
     }

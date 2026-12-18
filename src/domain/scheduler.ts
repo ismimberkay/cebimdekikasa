@@ -77,7 +77,8 @@ export function getDueOccurrences(
       break;
     }
 
-    const cashbackAmount = calculateCashback(rule.amount, rule.cashback, date);
+    const cashbackAmount =
+      rule.kind === 'expense' ? calculateCashback(rule.amount, rule.cashback, date) : 0;
     const netAmount = rule.amount - cashbackAmount;
 
     occurrences.push({

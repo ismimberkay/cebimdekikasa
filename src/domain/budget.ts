@@ -32,6 +32,9 @@ export function evaluateBudgets(
     if (tx.type !== 'expense') {
       continue;
     }
+    if (tx.assetTradeId !== undefined) {
+      continue;
+    }
     if (getYearMonth(tx.date) !== yearMonth) {
       continue;
     }
