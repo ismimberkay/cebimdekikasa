@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 
-const BASE_URL = process.env.V3_BASE_URL || 'http://127.0.0.1:8774/app.html';
+const BASE_URL = process.env.V3_BASE_URL || 'http://127.0.0.1:8774/index.html';
 
 const EXTERNAL_MARKET_NOISE_RE = /coingecko|frankfurter|api\.exchangerate|Failed to fetch|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|net::ERR_/i;
 
