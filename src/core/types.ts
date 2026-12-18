@@ -6,12 +6,16 @@ export type YearMonth = string;
 
 export type AccountType = 'cash' | 'bank' | 'credit' | 'investment';
 
+export type CreditCardTheme = 'navy' | 'slate' | 'emerald' | 'crimson' | 'violet';
+
 export interface CreditAccountConfig {
   limit: Money;
   cutoffDay: number;
   dueOffsetDays: number;
   brand?: string;
   last4?: string;
+  expiry?: string;
+  theme?: CreditCardTheme;
 }
 
 export interface Account {

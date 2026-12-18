@@ -213,6 +213,12 @@ function sanitizeCsvCell(raw: string): string {
   return safe;
 }
 
+function sanitizeTsvCell(raw: string): string {
+  const safe =
+    FORMULA_PREFIX_RE.test(raw) || FORMULA_PREFIX_RE.test(raw.trimStart()) ? `'${raw}` : raw;
+  return safe.replace(/[\t\r\n]+/g, ' ');
+}
+
 function formatKurusTRPlain(amount: Money): string {
   return fromKurus(amount).toFixed(2).replace('.', ',');
 }
@@ -278,6 +284,48 @@ export function exportTransactionsCSV(
   }
 
   return `\uFEFF${lines.join('\r\n')}`;
+}
+
+export function exportTransactionsTSV(
+  transactions: readonly Transaction[],
+  accounts: readonly Account[],
+  categories: readonly Category[],
+): string {
+  const accountMap = new Map(accounts.map((a) => [a.id, a.name]));
+  const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
+
+  const header = ['Tarih', 'Tür', 'Hesap', 'Kategori', 'Yer', 'Tutar (TL)', 'Not'].join('\t');
+  const lines = [header];
+
+  for (const tx of transactions) {
+    if (tx.deletedAt !== undefined) {
+      continue;
+    }
+
+    const accountName = accountMap.get(tx.accountId) ?? tx.accountId;
+    const toAccountName =
+      tx.toAccountId !== undefined ? (accountMap.get(tx.toAccountId) ?? tx.toAccountId) : '';
+    const accountDisplay =
+      tx.type === 'transfer' && toAccountName.length > 0
+        ? `${accountName} → ${toAccountName}`
+        : accountName;
+    const categoryName =
+      tx.categoryId !== undefined ? (categoryMap.get(tx.categoryId) ?? tx.categoryId) : '';
+
+    const row = [
+      sanitizeTsvCell(tx.date),
+      sanitizeTsvCell(transactionTypeLabel(tx.type)),
+      sanitizeTsvCell(accountDisplay),
+      sanitizeTsvCell(categoryName),
+      sanitizeTsvCell(tx.payee ?? ''),
+      formatKurusTRPlain(tx.amount),
+      sanitizeTsvCell(tx.note ?? ''),
+    ];
+
+    lines.push(row.join('\t'));
+  }
+
+  return lines.join('\n');
 }
 
 function detectDelimiter(headerLine: string): string {

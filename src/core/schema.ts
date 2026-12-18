@@ -34,6 +34,8 @@ export const ISOTimestampSchema = z
 
 export const AccountTypeSchema = z.enum(['cash', 'bank', 'credit', 'investment']);
 
+export const CreditCardThemeSchema = z.enum(['navy', 'slate', 'emerald', 'crimson', 'violet']);
+
 export const CreditAccountConfigSchema = z.object({
   limit: NonNegativeMoneySchema,
   cutoffDay: z.number().int().min(1).max(31),
@@ -43,6 +45,8 @@ export const CreditAccountConfigSchema = z.object({
     .string()
     .regex(/^\d{4}$/, 'Last 4 digits must be numeric')
     .optional(),
+  expiry: z.string().trim().min(1).max(7).optional(),
+  theme: CreditCardThemeSchema.optional(),
 });
 
 export const AccountSchema = z.object({
