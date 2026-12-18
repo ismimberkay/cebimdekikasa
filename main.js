@@ -1549,6 +1549,7 @@ function saveCardProcess(editId = null) {
 
                 if (name !== oldName) {
                     state.expenses.forEach(ex => { if (ex.method === oldName) ex.method = name; });
+                    state.recurringPlans.forEach(plan => { if (namesMatch(plan.method, oldName)) plan.method = name; });
                     const mIdx = state.methods.indexOf(oldName);
                     if (mIdx > -1) state.methods[mIdx] = name;
                     else if (!state.methods.includes(name)) state.methods.push(name);
