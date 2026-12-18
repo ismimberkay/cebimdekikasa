@@ -1096,7 +1096,7 @@ function addExpense() {
         });
 
         saveMerchant(merchant);
-        saveData();
+        if (!saveData()) return;
 
         showToast('Başarılı', isRecurring ? 'Abonelik takibe alındı ve bakiyeden düşüldü.' : 'Harcama kaydedildi ve bakiyeden düşüldü.', 'success');
 
@@ -1465,7 +1465,7 @@ function addCreditExpense() {
         });
     }
 
-    saveData();
+    if (!saveData()) return;
     document.getElementById('cr-merchant').value = '';
     document.getElementById('cr-amount').value = '';
     if (document.getElementById('cr-recurring')) document.getElementById('cr-recurring').checked = false;
@@ -2887,7 +2887,7 @@ function saveDebtPayment(card) {
     });
     // --- EKLENEN KISIM BİTİŞ ---
 
-    saveData();
+    if (!saveData()) return;
     updateStatementView();
     if (typeof renderWalletWidget === 'function') renderWalletWidget();
     showToast('Başarılı', 'Borç ödendi ve bakiyeden düşüldü.', 'success');
@@ -3269,7 +3269,7 @@ function handleAssetTrade(type) {
     });
     // ------------------------------------------------
 
-    saveData();
+    if (!saveData()) return;
 
     document.getElementById('asset-amount').value = '';
 
@@ -3298,7 +3298,7 @@ window.addRecurringIncome = function () {
         lastProcessedMonth: null
     });
 
-    saveData();
+    if (!saveData()) return;
     showToast('Eklendi', `${name} düzenli gelir olarak kaydedildi.`);
 
     // Clear inputs
@@ -4657,7 +4657,7 @@ function addBalanceLog() {
         createdAt: new Date().toISOString()
     });
 
-    saveData();
+    if (!saveData()) return;
     renderWalletWidget();
     closeModal();
     // Re-open detailed modal to see update
@@ -4775,7 +4775,7 @@ window.saveRecurringIncomeFromModal = function () {
         lastProcessedMonth: null
     });
 
-    saveData();
+    if (!saveData()) return;
     closeModal();
     setTimeout(openWalletDetails, 100);
     showToast('Kaydedildi', `${name} düzenli gelir olarak eklendi.`);
