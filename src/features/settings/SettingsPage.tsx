@@ -3,6 +3,7 @@ import type { ChangeEvent } from 'react';
 import {
   AlertTriangle,
   BookOpen,
+  ClipboardCopy,
   Compass,
   Download,
   ExternalLink,
@@ -20,10 +21,12 @@ import type { CategoryKind, ThemeMode } from '../../core/types';
 import {
   exportBackupV3,
   exportTransactionsCSV,
+  exportTransactionsTSV,
   importBackup,
   parseTransactionsCSV,
 } from '../../data/backup';
 import type { ParsedCSVResult } from '../../data/backup';
+import { copyTextToClipboard } from '../../data/clipboard';
 import {
   decryptBackupPayload,
   encryptBackupPayload,
@@ -226,6 +229,22 @@ export function SettingsPage({ onNavigate, onStartTour }: SettingsPageProps) {
     const stamp = new Date().toISOString().slice(0, 10);
     downloadTextFile(`cebimdekikasa-islemler-${stamp}.csv`, csv, 'text/csv;charset=utf-8');
     showToast({ message: 'CSV dosyası indirildi.', tone: 'success' });
+  };
+
+  const handleCopySheetsTsv = async () => {
+    const tsv = exportTransactionsTSV(transactions, accounts, categories);
+    const ok = await copyTextToClipboard(tsv);
+    if (ok) {
+      showToast({
+        message: "Google Sheets'e yapıştırmak için panoya kopyalandı.",
+        tone: 'success',
+      });
+    } else {
+      showToast({
+        message: 'Panoya kopyalama başarısız oldu.',
+        tone: 'danger',
+      });
+    }
   };
 
   const handleCsvFileSelected = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -464,6 +483,10 @@ export function SettingsPage({ onNavigate, onStartTour }: SettingsPageProps) {
             <Button variant="secondary" size="sm" onClick={handleExportCsv}>
               <FileSpreadsheet size={15} aria-hidden="true" />
               <span>CSV Dışa Aktar</span>
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => void handleCopySheetsTsv()}>
+              <ClipboardCopy size={15} aria-hidden="true" />
+              <span>Google Sheets&apos;e Kopyala</span>
             </Button>
             <Button
               variant="secondary"
