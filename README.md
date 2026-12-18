@@ -1,71 +1,100 @@
 # Cebimdeki Kasa
 
-[![Zero Setup](https://img.shields.io/badge/Setup-Zero%20%2F%20Open%20HTML-2ea44f)](#quick-start)
-[![Storage](https://img.shields.io/badge/Storage-LocalStorage%20Only-0078D4)](#privacy--local-storage)
-[![Version](https://img.shields.io/badge/Version-v2.0-blue)](#release-notes)
+[![PWA Ready](https://img.shields.io/badge/PWA-Offline%20Ready-2ea44f)](#quick-start)
+[![Storage](https://img.shields.io/badge/Storage-IndexedDB%20Local--Only-0078D4)](#privacy--local-storage)
+[![Version](https://img.shields.io/badge/Version-v3.0.0-blue)](#release-notes)
+[![Tests](https://img.shields.io/badge/Tests-138%20Unit%20%2B%2013%20E2E-2ea44f)](#tech-stack)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**A zero-setup, browser-based personal finance and budget tracker—manage expenses, credit cards, recurring bills, income, and savings locally with zero accounts or servers.**
+**A local-first, offline-capable (PWA) personal finance and budget tracker—manage multi-account balances, budgets, credit card statements, recurring bills, income, and savings locally with zero accounts, zero servers, and zero CDN dependencies.**
 
-No installation, no build step, and no cloud lock-in. Extract the folder, double-click `index.html`, and track your complete budget directly in Chrome, Edge, or Firefox with full JSON backup/restore and CSV/Google Sheets export.
+Built with Vite, React, TypeScript, Dexie (IndexedDB), and Zod. Runs smoothly on desktop and mobile (`360px–1920px`), migrates existing v1/v2 data automatically, and supports AES-256-GCM password-encrypted backups right in the browser.
 
-> **Quick Start:** Click [**Code → Download ZIP**](https://github.com/ismimberkay/cebimdekikasa/archive/refs/heads/main.zip), extract the folder, and open `index.html` in your browser. All data stays strictly in your browser's `localStorage`.
+> **Quick Start:** Download [`cebimdekikasa-v3.0.0-dist.zip`](https://github.com/ismimberkay/cebimdekikasa/releases/latest) from Releases, extract it, and serve it locally (`npx serve .` or `python -m http.server 8080`)—or install it as a PWA for offline use. All data stays strictly in your browser's local **IndexedDB**.
 
 ---
 
 ## Quick Navigation
 
-**For Users:** [Quick Start](#quick-start) · [Features](#features) · [Privacy & Local Storage](#privacy--local-storage) · [Release Notes (v2.0)](#release-notes)
+**For Users:** [Quick Start](#quick-start) · [Features](#features) · [Keyboard Shortcuts](#keyboard-shortcuts) · [Privacy & Local Storage](#privacy--local-storage) · [Release Notes (v3.0.0)](#release-notes)
 
-**For Developers:** [Tech Stack](#tech-stack) · [Project Structure](#project-structure) · [Known Limitations](#known-limitations) · [Disclaimer & License](#disclaimer)
+**For Developers:** [Tech Stack](#tech-stack) · [Development](#development) · [Project Structure](#project-structure) · [Disclaimer & License](#disclaimer)
 
 ---
 
 ## Why This App?
 
-* **Zero setup, zero subscriptions:** Pure vanilla HTML, CSS, and JavaScript—runs directly from a local folder with no Node.js, database, or sign-up.
-* **100% local privacy:** Every expense, card limit, and portfolio entry stays in your browser (`localStorage`). Move between PCs anytime via JSON backup export/import.
-* **Built for real Turkish & multi-asset budgets:** Tracks credit card statements, recurring subscriptions/cashback campaigns, and gold/FX/crypto holdings (with up to 8-decimal precision and Excel-safe UTF-8 BOM CSV exports).
+* **100% local privacy, zero CDNs:** Every transaction, budget, card statement, and portfolio trade stays in your browser's **IndexedDB**. No analytics, no sign-up, and no external CDN scripts or fonts.
+* **Offline-first & mobile-ready (PWA):** Works on phones (`360px+`) and desktops (`1920px+`), installs to your home screen, and reloads offline via a Workbox Service Worker.
+* **Accurate Turkish & multi-asset ledger:** Integer kuruş arithmetic, Turkish number parsing (`1.500`, `1.500,75`), derived account balances (no ledger drift), transfer-based card payments (no double-counting), 2025–2030 Turkish public/religious holidays, and weighted-average cost tracking for Gold/FX/BTC.
+* **Seamless v1/v2 migration & encrypted backups:** Auto-detects legacy `localStorage` data on first launch, strips legacy CVC fields automatically, and supports plain JSON, **WebCrypto AES-256-GCM** encrypted backups (`.enc.json`), and Excel-safe CSV export/import.
 
 ---
 
 ## Quick Start
 
-1. Download the repository ZIP (or clone via `git clone https://github.com/ismimberkay/cebimdekikasa.git`).
-2. Extract the archive to a permanent folder *(do not run directly from inside a ZIP file)*.
-3. Double-click `index.html` to open it in Chrome, Edge, or Firefox.
+### Run Prebuilt Release (Recommended for Users)
 
-> An internet connection is used only to load UI icons, date picker, charts, and market prices (CDN assets are pinned with Subresource Integrity / SRI).
+1. Download `cebimdekikasa-v3.0.0-dist.zip` from the [Releases](https://github.com/ismimberkay/cebimdekikasa/releases) page and extract it to a permanent folder.
+2. Start a local static server inside the extracted folder *(modern ES modules and PWA Service Workers require `http://localhost` or `https://`)*:
+   ```bash
+   npx serve .
+   # or with Python:
+   python -m http.server 8080
+   ```
+3. Open the local URL in Chrome, Edge, Firefox, or Safari. Use **Install App / Add to Home Screen** in your browser to run it offline as a PWA.
+
+> **Upgrading from v1/v2?** Existing `localStorage` data is detected during onboarding for one-click migration (with an automatic pre-migration snapshot). You can also import older v1/v2 JSON backups anytime from **Settings → Backup**.
 
 ---
 
 ## Features
 
-| Page | Capability |
+| View | Capability |
 | :--- | :--- |
-| **Dashboard** (`index.html`) | Monthly expense summary, wallet/asset balance, and quick expense entry. |
-| **Expenses** (`expenses.html`) | List, filter, edit, and delete expenses; export to CSV / Google Sheets (UTF-8 BOM + formula-injection protection). |
-| **Credit Cards** (`credit.html`) | Card management, credit limits, statement view, and debt payments. |
-| **Recurring** (`recurring.html`) | Subscriptions, bills, automatic payments, cashback campaigns, and recurring income. |
-| **Savings** (`savings.html`) | Gold, FX, and crypto holdings with up to 8-decimal fractional precision and portfolio valuation. |
-| **Analysis** (`analysis.html`) | Category breakdowns and monthly spending charts. |
-| **Calendar** (`calendar.html`) | Daily spending overview, upcoming bills, and public holidays. |
-| **Settings** (`settings.html`) | Theme toggle, privacy mode, and schema-validated JSON backup export/restore. |
-| **Guide & Feedback** (`guide.html`, `feedback.html`) | Built-in usage guide and bug report / suggestion helper. |
+| **Dashboard** (`#/dashboard`) | Net worth, monthly income/expense cards, 6-month income vs. expense SVG bar chart, category donut, top budget bars, recent activity, and upcoming 14-day card/recurring dues. |
+| **Transactions** (`#/transactions`) | Unified **Expense / Income / Transfer** entry with optional credit-card installments (`1–24`), multi-field search (`/`), filters, full editing, 5-second **Undo** toast, and 30-day **Trash**. |
+| **Accounts & Cards** (`#/accounts`) | Multi-account support (Cash, Bank, Credit Card, Investment), account archiving, single-source credit card statement view (cutoff, holiday-aware due date, available limit), and transfer-based **Pay Debt**. CVC/CVV is never requested or stored. |
+| **Budgets** (`#/budgets`) | Overall monthly budget and per-category limits with color + icon + text status indicators (`≥80%` warning, `≥100%` exceeded). |
+| **Recurring** (`#/recurring`) | Unified scheduler for recurring expenses and income, month-end clamping (`29–31`), cashback campaigns (fixed or %, future end dates), pause without deleting past entries, and one-click **Mark as Paid** for manual plans. |
+| **Savings & Portfolio** (`#/savings`) | Gold (gram), USD, EUR, and BTC trade tracking with weighted-average cost, realized/unrealized P&L, negative-stock guard, atomic cash-leg sync, and optional cached market price refresh. |
+| **Analysis** (`#/analysis`) | 6/12-month cashflow trend SVG bar chart, category breakdown donut (transfers and asset purchases excluded), and month-over-month category comparison table. |
+| **Calendar** (`#/calendar`) | Mon–Sun monthly calendar with daily income/expense totals, card due dates, recurring schedules, and 2025–2030 Turkish public/religious holiday badges. |
+| **Settings** (`#/settings`) | Light / Dark / System theme, independent **Privacy Mode** blur, plain or **AES-256-GCM** encrypted JSON backups, CSV export/import (UTF-8 BOM + formula-injection protection), category manager, and `"SİL"`-confirmed reset. |
+
+### Keyboard Shortcuts
+
+| Shortcut | Action |
+| :--- | :--- |
+| `N` | Open the new transaction modal (when not typing in an input) |
+| `/` | Jump to Transactions and focus the search bar |
+| `Esc` | Close the active modal |
 
 ---
 
 ## Privacy & Local Storage
 
-* **100% client-side:** No personal financial data is sent to any server.
-* **Desktop-first layout:** Designed for wide screens (minimum `1366×768` recommended; small/mobile screens are not supported).
-* **Backups:** Clearing browser site data/cookies erases `localStorage`. Export regularly via **Settings → Download Backup**, and restore on any PC via **Settings → Upload Backup**.
+* **100% client-side:** All financial records stay in your browser's **IndexedDB** (`navigator.storage.persist()` requested).
+* **Zero CDN tracking:** UI icons (`lucide-react`), charts (native SVG), and fonts are bundled locally.
+* **Optional market prices:** External requests are only made to public rate APIs when you refresh prices in **Savings**; offline or unreachable symbols fall back cleanly to cached values or `"Unknown"` (never `0`).
+* **Encrypted backups:** Export regularly via **Settings → Backup**. Optional password encryption uses browser-native **WebCrypto PBKDF2-SHA256 (100,000 iterations) + AES-256-GCM** with a fresh random salt and IV per export.
 
 ---
 
 ## Release Notes
 
 <details open>
+<summary><strong>v3.0.0 — December 2026 (Complete Modular Rewrite, IndexedDB v3, Budgets, PWA & Encrypted Backups)</strong></summary>
+
+* **Architecture & quality:** Rebuilt from a single-file script into a strict TypeScript + React 19 + Vite 6 SPA with pure domain modules (`ledger`, `statement`, `scheduler`, `portfolio`, `budget`), verified by **138 unit/component tests** (~92% line coverage; 100% domain coverage) and **13 Playwright Chromium E2E tests**.
+* **Ledger & data integrity (v3):** Migrated to Dexie IndexedDB with Zod schema validation; balances are derived directly from transactions, card debt payments are first-class `transfer` records (eliminating analysis double-counting), and all relations use stable IDs instead of display names.
+* **Critical fixes carried forward:** Eliminated monthly recurring-income page crashes, duplicate `saveData` overrides, Turkish amount parsing errors (`1.500` → `1.5`), and plaintext CVC storage (removed from UI and stripped during migration).
+* **New features:** Monthly overall & category budgets, multi-account ledger, unified Expense/Income/Transfer + installment modal, 5-second Undo toast + 30-day Trash, CSV import/export, 2025–2030 Turkish holiday calendar, onboarding wizard with one-click v1/v2 migration, and **WebCrypto AES-256-GCM** encrypted backups.
+* **Design, accessibility & PWA:** "Calm fintech" design tokens with WCAG AA light/dark themes, independent `data-theme` / `data-privacy` attributes, keyboard-accessible modals/tabs, full responsive layout (`360px–1920px`) with mobile bottom navigation, zero external CDNs, and Workbox offline PWA support.
+
+</details>
+
+<details>
 <summary><strong>v2.0 — December 2026 (Precision, Auto-Payments & Security Hardening)</strong></summary>
 
 * **Monetary precision:** Fixed 100× scaling issues across asset sell-all, asset editing, fixed cashback, recurring edits, credit card quick-pay, and high-spend thresholds; preserved up to 8 decimals for fractional assets (e.g., BTC).
@@ -81,9 +110,33 @@ No installation, no build step, and no cloud lock-in. Extract the folder, double
 
 ## Tech Stack
 
-* Vanilla HTML, CSS, and JavaScript (zero build step)
-* [Chart.js](https://www.chartjs.org/) 4.x · [Flatpickr](https://flatpickr.js.org/) 4.6.13 · [Font Awesome](https://fontawesome.com/) 6.4.0
-* Browser `localStorage`
+* **Build & PWA:** [Vite](https://vite.dev/) 6 · [`vite-plugin-pwa`](https://vite-pwa-org.netlify.app/) (Workbox precache)
+* **UI:** [React](https://react.dev/) 19 · [TypeScript](https://www.typescriptlang.org/) (`strict: true`) · [Lucide](https://lucide.dev/) icons · Custom accessible SVG charts
+* **Storage & Validation:** [Dexie](https://dexie.org/) 4 (IndexedDB) · [Zod](https://zod.dev/) 4
+* **Crypto:** Browser-native WebCrypto API (`PBKDF2-SHA256` + `AES-256-GCM`)
+* **Testing:** [Vitest](https://vitest.dev/) · Testing Library · [Playwright](https://playwright.dev/)
+
+---
+
+## Development
+
+Requires **Node.js 20+**.
+
+```bash
+git clone https://github.com/ismimberkay/cebimdekikasa.git
+cd cebimdekikasa
+npm install
+npm run dev
+```
+
+| Command | Description |
+| :--- | :--- |
+| `npm run dev` | Start the local Vite development server |
+| `npm run typecheck` | Run strict TypeScript type-checking (`tsc --noEmit`) |
+| `npm run lint` | Run ESLint across `src/` |
+| `npm test` | Run all 138 unit & UI component tests (`vitest run`) |
+| `npm run test:coverage` | Generate V8 code coverage report |
+| `npm run build` | Build production bundle + `manifest.webmanifest` + `sw.js` into `dist/` |
 
 ---
 
@@ -94,19 +147,20 @@ No installation, no build step, and no cloud lock-in. Extract the folder, double
 
 ```text
 cebimdekikasa/
-├── index.html        # Dashboard
-├── expenses.html     # Expenses
-├── credit.html       # Credit cards
-├── recurring.html    # Recurring bills & income
-├── savings.html      # Savings & assets
-├── analysis.html     # Charts & analytics
-├── calendar.html     # Calendar view
-├── settings.html     # Settings & backup
-├── guide.html        # Usage guide
-├── feedback.html     # Feedback page
-├── main.js           # Application logic
-├── design.css        # Stylesheet
-├── data.json         # Default empty data template
+├── index.html                  # SPA entry point
+├── public/icons/               # SVG app & maskable PWA icons
+├── src/
+│   ├── core/                   # Kuruş money math, TR parser, dates/holidays, Zod schemas
+│   ├── domain/                 # Pure ledger, statement, scheduler, portfolio & budget logic
+│   ├── data/                   # Dexie DB, repositories, v1/v2 migration, JSON/CSV & AES-GCM backup
+│   ├── services/               # Optional cached market-price fetcher
+│   ├── styles/                 # Calm fintech design tokens, base, components & feature CSS
+│   ├── ui/                     # Accessible UI primitives, AppShell & SVG charts
+│   ├── app/                    # Hash router & IndexedDB-backed AppDataContext
+│   └── features/               # Dashboard, Transactions, Accounts, Budgets, Recurring, Savings, Analysis, Calendar, Settings, Onboarding
+├── tests/e2e-v3/               # Playwright Chromium end-to-end test suite
+├── vite.config.ts
+├── vitest.config.ts
 ├── LICENSE
 └── README.md
 ```
@@ -115,15 +169,9 @@ cebimdekikasa/
 
 ---
 
-## Known Limitations
-
-* Automatic payments skipped due to insufficient credit limit are not retried automatically in the same month if the limit is later increased.
-* Deleting a credit card does not automatically clean up older wallet adjustment records referencing it.
-* Desktop layout only (`1366×768+`). Report bugs via the GitHub [Issues](https://github.com/ismimberkay/cebimdekikasa/issues) tab.
-
 ## Disclaimer
 
-This project was built with AI-assisted ("vibe coding") workflows for personal use. While reviewed and hardened against common bugs and XSS issues, it is provided as-is—do not rely on it as your sole financial record.
+This project was built with AI-assisted workflows for personal use. While backed by automated unit, E2E, and QA verification, it is provided as-is—keep regular backups and do not rely on it as your sole financial record.
 
 ## License
 

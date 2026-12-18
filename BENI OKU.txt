@@ -1,0 +1,21 @@
+Cebimdeki Kasa (v3) — Kullanım Kılavuzu
+
+Cebimdeki Kasa, kişisel bütçeni, hesaplarını, kredi kartı ekstrelerini, düzenli ödemelerini ve birikimlerini takip edebileceğin yerel bir bütçe uygulamasıdır.
+
+Öne Çıkanlar
+- Hem bilgisayarda hem telefonda uyumlu çalışır.
+- PWA desteklidir: Tarayıcı menüsünden "Ana Ekrana Ekle" / "Uygulamayı Yükle" diyerek uygulama gibi kullanabilirsin.
+- Çevrimdışı (offline) çalışır: İnternet bağlantın olmasa da tüm harcamalarına, bütçelerine ve raporlarına erişebilirsin.
+- Verilerin yalnızca kendi cihazında (tarayıcının yerel veritabanında) saklanır; hiçbir sunucuya gönderilmez.
+
+Hızlı İpuçları
+- Bilgisayarda "N" tuşuna basarak anında yeni işlem ekleyebilir, "/" tuşuyla işlemlerde arama yapabilirsin.
+- Üst bardaki göz simgesiyle Gizlilik Modu'nu açıp ekrandaki tüm tutarları gizleyebilirsin.
+- Eski sürümden (v1/v2) geliyorsan, uygulama ilk açılışta eski verilerini otomatik algılar ve tek tıkla aktarır.
+
+Yedekleme (Önemli)
+Tarayıcı geçmişini ve site verilerini tamamen temizlersen yerel verilerin silinebilir.
+Bunu önlemek için düzenli olarak Ayarlar > Yedekleme ve Veri Aktarımı bölümünden:
+- Düz JSON yedek indirebilir, ya da
+- İsteğe bağlı parola belirleyerek AES-256-GCM şifreli yedek (.enc.json) oluşturabilirsin.
+Başka bir cihaza geçmek için indirdiğin yedek dosyasını yeni cihazda "JSON Yedek Yükle" ile geri yüklemen yeterlidir.
