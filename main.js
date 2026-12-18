@@ -2504,6 +2504,7 @@ window.downloadBackup = function () {
     a.click();
     document.body.removeChild(a);
     revokeDownloadUrl(url);
+    updateSyncStatus(true);
     showModal('Başarılı', 'Tüm veriler (Cüzdan, Varlıklar, Ayarlar) dahil yedeklendi.');
 }
 
@@ -2580,33 +2581,7 @@ window.restoreBackup = function (eventOrInput) {
                     if (typeof raw.isDark === 'boolean') localStorage.setItem('dark_mode', raw.isDark);
                     if (typeof raw.isPrivacyMode === 'boolean') localStorage.setItem('privacy_mode', raw.isPrivacyMode);
 
-                    // Yedekleme Tarihini Kaydet (Görünürlük için)
-                    let backupDate = null;
-
-                    if (raw.lastSync) {
-                        backupDate = new Date(raw.lastSync);
-                    } else {
-                        // 1. Dosya adından YYYY-MM-DD (2026-02-05)
-                        const isoMatch = file.name.match(/(\d{4})-(\d{2})-(\d{2})/);
-                        if (isoMatch) {
-                            backupDate = new Date(`${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}T12:00:00`);
-                        } else {
-                            // 2. Dosya adından DD.MM.YYYY (05.02.2026)
-                            const dotMatch = file.name.match(/(\d{2})\.(\d{2})\.(\d{4})/);
-                            if (dotMatch) {
-                                backupDate = new Date(`${dotMatch[3]}-${dotMatch[2]}-${dotMatch[1]}T12:00:00`);
-                            } else if (file.lastModified) {
-                                // 3. Dosya metadatasından
-                                backupDate = new Date(file.lastModified);
-                            }
-                        }
-                    }
-
-                    if (!backupDate || isNaN(backupDate.getTime())) {
-                        backupDate = new Date(); // Fallback to now
-                    }
-
-                    localStorage.setItem('exp_last_sync', backupDate.toISOString());
+                    localStorage.removeItem('exp_last_sync');
 
                     localStorage.setItem('exp_data_version', String(version));
 
