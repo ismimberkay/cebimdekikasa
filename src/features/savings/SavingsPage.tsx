@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { getTodayISO, useAppData } from '../../app/AppDataContext';
 import { isValidISODate } from '../../core/dates';
+import { maskDecimalQty } from '../../core/formatMasks';
 import { formatTRY } from '../../core/money';
 import type { AssetSide, AssetTrade, KnownAssetSymbol, Money } from '../../core/types';
 import { db } from '../../data/db';
@@ -175,8 +176,12 @@ export function SavingsPage() {
 
   const handleSaveTrade = async () => {
     const errs: TradeFormErrors = {};
-    const normalizedQty = quantity.trim().replace(',', '.');
-    const numericQty = Number(normalizedQty);
+    const rawQty = quantity.trim().replace(',', '.');
+    const numericQty = Number(rawQty);
+    const normalizedQty =
+      rawQty.length > 0 && Number.isFinite(numericQty) && numericQty > 0
+        ? formatExactQty(numericQty)
+        : '';
 
     if (!normalizedQty || !Number.isFinite(numericQty) || numericQty <= 0) {
       errs.quantity = 'Geçerli bir pozitif miktar girin.';
@@ -528,9 +533,11 @@ export function SavingsPage() {
           <div className="ck-form-grid ck-form-grid--2">
             <Input
               label="Miktar"
+              type="text"
+              inputMode="decimal"
               placeholder="Örn. 2.5"
               value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
+              onChange={(e) => setQuantity(maskDecimalQty(e.target.value, 8))}
               error={errors.quantity}
               required
             />

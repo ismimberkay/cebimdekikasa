@@ -21,6 +21,8 @@ export interface TourStep {
   highlights: readonly string[];
   tip: string;
   route: RouteId;
+  targetRoute: RouteId;
+  targetSelector: string;
   routeLabel: string;
   icon: TourIconKey;
 }
@@ -43,6 +45,8 @@ export const TOUR_STEPS: ReadonlyArray<TourStep> = [
     ],
     tip: 'Son İşlemler listesindeki herhangi bir satıra tıklayarak kaydı doğrudan düzenleyebilirsiniz.',
     route: 'dashboard',
+    targetRoute: 'dashboard',
+    targetSelector: '[data-tour="dashboard-stats"]',
     routeLabel: 'Genel Bakış',
     icon: 'dashboard',
   },
@@ -52,7 +56,7 @@ export const TOUR_STEPS: ReadonlyArray<TourStep> = [
     phaseLabel: 'Bölüm 1 · Temel',
     title: 'Hızlı İşlem Ekleme',
     summary:
-      'Sol menüdeki "+ İşlem Ekle" düğmesiyle veya klavyeden N tuşuna basarak herhangi bir sayfadan saniyeler içinde yeni kayıt oluşturabilirsiniz.',
+      'Özet ekranındaki Hızlı Harcama Ekle kartıyla veya klavyeden N tuşuna basarak herhangi bir sayfadan saniyeler içinde yeni kayıt oluşturabilirsiniz.',
     highlights: [
       'Gider, Gelir ve Transfer işlemleri tek penceredeki sekmelerden yönetilir.',
       'Türk lirası biçimi desteklenir: 1.500 veya 1.500,75 yazdığınızda kuruş hassasiyetiyle işlenir.',
@@ -60,6 +64,8 @@ export const TOUR_STEPS: ReadonlyArray<TourStep> = [
     ],
     tip: 'Masaüstünde hangi sayfada olursanız olun N tuşu Hızlı İşlem Ekle penceresini açar.',
     route: 'dashboard',
+    targetRoute: 'dashboard',
+    targetSelector: '[data-tour="quick-expense"]',
     routeLabel: 'Genel Bakış',
     icon: 'quickAdd',
   },
@@ -77,6 +83,8 @@ export const TOUR_STEPS: ReadonlyArray<TourStep> = [
     ],
     tip: 'Arama kutusu açıklama, yer/kişi, kategori ve hesap adlarında Türkçe harf duyarlı arar.',
     route: 'transactions',
+    targetRoute: 'transactions',
+    targetSelector: '[data-tour="nav-transactions"]',
     routeLabel: 'İşlemler',
     icon: 'transactions',
   },
@@ -94,6 +102,8 @@ export const TOUR_STEPS: ReadonlyArray<TourStep> = [
     ],
     tip: 'Ekran paylaşırken veya yanınızda biri varken üst/sol menüdeki göz simgesine tıklamanız yeterlidir.',
     route: 'settings',
+    targetRoute: 'settings',
+    targetSelector: '[data-tour="privacy-theme"]',
     routeLabel: 'Ayarlar',
     icon: 'privacy',
   },
@@ -112,6 +122,8 @@ export const TOUR_STEPS: ReadonlyArray<TourStep> = [
     ],
     tip: 'Hesaplar sayfasında kartınızın "Borç Öde" düğmesiyle tek tıkla nakit veya banka hesabından ödeme yapabilirsiniz.',
     route: 'accounts',
+    targetRoute: 'accounts',
+    targetSelector: '[data-tour="nav-accounts"]',
     routeLabel: 'Hesaplar',
     icon: 'accounts',
   },
@@ -129,6 +141,8 @@ export const TOUR_STEPS: ReadonlyArray<TourStep> = [
     ],
     tip: 'Bir düzenli planı duraklattığınızda daha önce işlenmiş geçmiş işlemleriniz silinmez, aynen korunur.',
     route: 'budgets',
+    targetRoute: 'budgets',
+    targetSelector: '[data-tour="nav-budgets"]',
     routeLabel: 'Bütçeler',
     icon: 'budgets',
   },
@@ -146,6 +160,8 @@ export const TOUR_STEPS: ReadonlyArray<TourStep> = [
     ],
     tip: 'İnternet yokken piyasa fiyatları "Bilinmiyor" görünür ancak portföy maliyet ve adet bilginiz her zaman hazırdır.',
     route: 'savings',
+    targetRoute: 'savings',
+    targetSelector: '[data-tour="nav-savings"]',
     routeLabel: 'Birikimler',
     icon: 'savings',
   },
@@ -163,6 +179,8 @@ export const TOUR_STEPS: ReadonlyArray<TourStep> = [
     ],
     tip: 'Sol menüdeki "Rehber & SSS" sayfasından bu tura dilediğiniz zaman yeniden ulaşabilirsiniz.',
     route: 'settings',
+    targetRoute: 'settings',
+    targetSelector: '[data-tour="nav-settings"]',
     routeLabel: 'Ayarlar',
     icon: 'backup',
   },

@@ -719,6 +719,12 @@
   gap: var(--space-1);
 }
 
+.ck-topbar__controls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .ck-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -753,6 +759,42 @@
   max-width: 1280px;
   margin: 0 auto;
   padding: var(--space-4) var(--space-4) calc(var(--bottomnav-height) + var(--space-6));
+}
+
+.ck-beta-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-2);
+  max-width: 100%;
+  min-width: 0;
+}
+
+.ck-beta-note--mobile {
+  margin-top: var(--space-6);
+}
+
+.ck-beta-note__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-full);
+  background-color: var(--color-warning-soft);
+  color: var(--color-warning-text);
+  font-size: 0.6875rem;
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+}
+
+.ck-beta-note__text {
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--color-text-muted);
+  overflow-wrap: break-word;
 }
 
 .ck-bottomnav {
@@ -900,6 +942,10 @@
 
   .ck-shell__main {
     padding: var(--space-6) var(--space-8);
+  }
+
+  .ck-beta-note--mobile {
+    display: none;
   }
 
   .ck-toast-viewport {

@@ -235,7 +235,8 @@ describe('Auxiliary schemas', () => {
         limit: 100000,
         cutoffDay: 15,
         dueOffsetDays: 10,
-        last4: '1234',
+        last4: '4321',
+        expiry: '08/29',
       }).success,
     ).toBe(true);
     expect(
@@ -243,7 +244,39 @@ describe('Auxiliary schemas', () => {
         limit: 100000,
         cutoffDay: 15,
         dueOffsetDays: 10,
+        last4: '12',
+      }).success,
+    ).toBe(false);
+    expect(
+      CreditAccountConfigSchema.safeParse({
+        limit: 100000,
+        cutoffDay: 15,
+        dueOffsetDays: 10,
         last4: '12ab',
+      }).success,
+    ).toBe(false);
+    expect(
+      CreditAccountConfigSchema.safeParse({
+        limit: 100000,
+        cutoffDay: 15,
+        dueOffsetDays: 10,
+        expiry: '1111',
+      }).success,
+    ).toBe(false);
+    expect(
+      CreditAccountConfigSchema.safeParse({
+        limit: 100000,
+        cutoffDay: 15,
+        dueOffsetDays: 10,
+        expiry: '13/28',
+      }).success,
+    ).toBe(false);
+    expect(
+      CreditAccountConfigSchema.safeParse({
+        limit: 100000,
+        cutoffDay: 15,
+        dueOffsetDays: 10,
+        expiry: '00/28',
       }).success,
     ).toBe(false);
 

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { getTodayISO, useAppData } from '../../app/AppDataContext';
 import { getYearMonth, isValidISODate } from '../../core/dates';
+import { maskDigits, maskMoneyTyping, maskPercentTyping } from '../../core/formatMasks';
 import { calculateCashback, formatTRY, parseTRAmount, toKurus } from '../../core/money';
 import type { CashbackConfig, CategoryKind, Money, RecurringRule } from '../../core/types';
 import { db } from '../../data/db';
@@ -453,11 +454,11 @@ export function RecurringPage() {
             />
             <Input
               label="Ayın Günü (1–31)"
-              type="number"
-              min={1}
-              max={31}
+              type="text"
+              inputMode="numeric"
+              maxLength={2}
               value={dayOfMonth}
-              onChange={(e) => setDayOfMonth(e.target.value)}
+              onChange={(e) => setDayOfMonth(maskDigits(e.target.value, 2))}
               error={errors.dayOfMonth}
               required
             />
@@ -511,17 +512,31 @@ export function RecurringPage() {
                     { value: 'fixed', label: 'Sabit Tutar (TL)' },
                   ]}
                   value={cashbackMode}
-                  onChange={(e) =>
-                    setCashbackMode(e.target.value as 'none' | 'percent' | 'fixed')
-                  }
+                  onChange={(e) => {
+                    const nextMode = e.target.value as 'none' | 'percent' | 'fixed';
+                    setCashbackMode(nextMode);
+                    if (nextMode === 'percent') {
+                      setCashbackValueText((prev) => maskPercentTyping(prev));
+                    } else if (nextMode === 'fixed') {
+                      setCashbackValueText((prev) => maskMoneyTyping(prev));
+                    }
+                  }}
                 />
                 {cashbackMode !== 'none' && (
                   <>
                     <Input
                       label={cashbackMode === 'percent' ? 'İade Yüzdesi (%)' : 'İade Tutarı (TL)'}
+                      type="text"
+                      inputMode="decimal"
                       placeholder={cashbackMode === 'percent' ? 'Örn. 50' : 'Örn. 100'}
                       value={cashbackValueText}
-                      onChange={(e) => setCashbackValueText(e.target.value)}
+                      onChange={(e) =>
+                        setCashbackValueText(
+                          cashbackMode === 'percent'
+                            ? maskPercentTyping(e.target.value)
+                            : maskMoneyTyping(e.target.value),
+                        )
+                      }
                       error={errors.cashbackValue}
                     />
                     <DateInput

@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Check, Plus, X } from 'lucide-react';
 import { getTodayISO, useAppData } from '../../app/AppDataContext';
 import { isValidISODate } from '../../core/dates';
+import { maskDigits } from '../../core/formatMasks';
 import { formatTRY } from '../../core/money';
 import type { Money, Transaction, TransactionType } from '../../core/types';
 import { db } from '../../data/db';
@@ -452,11 +453,11 @@ export function TransactionModal({
           {showInstallments && (
             <Input
               label="Taksit Sayısı (1–24)"
-              type="number"
-              min={1}
-              max={24}
+              type="text"
+              inputMode="numeric"
+              maxLength={2}
               value={installmentCount}
-              onChange={(e) => setInstallmentCount(e.target.value)}
+              onChange={(e) => setInstallmentCount(maskDigits(e.target.value, 2))}
               error={errors.installmentCount}
             />
           )}

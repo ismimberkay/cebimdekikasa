@@ -26,6 +26,7 @@ import {
   parseISODate,
 } from '../../core/dates';
 import { calculateCashback, formatTRY } from '../../core/money';
+import { maskDigits } from '../../core/formatMasks';
 import type { Money, Transaction } from '../../core/types';
 import { db } from '../../data/db';
 import {
@@ -481,7 +482,7 @@ export function DashboardPage({
         </div>
       )}
 
-      <div className="ck-grid-stats">
+      <div className="ck-grid-stats" data-tour="dashboard-stats">
         <StatCard
           title="Net Varlık"
           value={formatTRY(netWorth)}
@@ -520,7 +521,7 @@ export function DashboardPage({
         />
       </div>
 
-      <Card title="Hızlı Harcama Ekle" compact>
+      <Card title="Hızlı Harcama Ekle" compact data-tour="quick-expense">
         <form className="ck-stack" onSubmit={(e) => void handleQuickExpenseSubmit(e)} noValidate>
           <div className="ck-quick-expense-grid">
             <Input
@@ -584,11 +585,11 @@ export function DashboardPage({
             {showQuickInstallments && (
               <Input
                 label="Taksit (1–24)"
-                type="number"
-                min={1}
-                max={24}
+                type="text"
+                inputMode="numeric"
+                maxLength={2}
                 value={quickInstallments}
-                onChange={(e) => setQuickInstallments(e.target.value)}
+                onChange={(e) => setQuickInstallments(maskDigits(e.target.value, 2))}
                 error={quickErrors.installmentCount}
               />
             )}

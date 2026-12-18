@@ -107,6 +107,7 @@ export function AppShell({
                 key={item.id}
                 type="button"
                 className="ck-sidebar__item"
+                data-tour={`nav-${item.id}`}
                 aria-label={item.ariaLabel}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => onSelectNav(item.id)}
@@ -120,7 +121,7 @@ export function AppShell({
 
         <div className="ck-sidebar__footer">
           {backupBadge && <Badge tone={backupBadge.tone}>{backupBadge.label}</Badge>}
-          <div className="ck-sidebar__controls">
+          <div className="ck-sidebar__controls" data-tour="privacy-theme">
             <button
               type="button"
               className="ck-icon-btn"
@@ -148,6 +149,13 @@ export function AppShell({
               )}
             </button>
           </div>
+          <div className="ck-beta-note ck-beta-note--sidebar" role="note" aria-label="Erken Sürüm Bilgilendirmesi">
+            <span className="ck-beta-note__badge">Erken Sürüm (Beta)</span>
+            <p className="ck-beta-note__text">
+              Bu proje henüz geliştirme aşamasındadır; ilk denemelerden biri olduğu için kalite ve
+              performans eksiklikleri olabilir.
+            </p>
+          </div>
         </div>
       </aside>
 
@@ -160,36 +168,47 @@ export function AppShell({
         </div>
         <div className="ck-topbar__actions">
           {backupBadge && <Badge tone={backupBadge.tone}>{backupBadge.label}</Badge>}
-          <button
-            type="button"
-            className="ck-icon-btn"
-            aria-label={privacyLabel}
-            aria-pressed={privacy}
-            onClick={onTogglePrivacy}
-          >
-            {privacy ? (
-              <EyeOff size={18} aria-hidden="true" />
-            ) : (
-              <Eye size={18} aria-hidden="true" />
-            )}
-          </button>
-          <button
-            type="button"
-            className="ck-icon-btn"
-            aria-label={themeLabel}
-            aria-pressed={theme === 'dark'}
-            onClick={onToggleTheme}
-          >
-            {theme === 'dark' ? (
-              <Sun size={18} aria-hidden="true" />
-            ) : (
-              <Moon size={18} aria-hidden="true" />
-            )}
-          </button>
+          <div className="ck-topbar__controls" data-tour="privacy-theme">
+            <button
+              type="button"
+              className="ck-icon-btn"
+              aria-label={privacyLabel}
+              aria-pressed={privacy}
+              onClick={onTogglePrivacy}
+            >
+              {privacy ? (
+                <EyeOff size={18} aria-hidden="true" />
+              ) : (
+                <Eye size={18} aria-hidden="true" />
+              )}
+            </button>
+            <button
+              type="button"
+              className="ck-icon-btn"
+              aria-label={themeLabel}
+              aria-pressed={theme === 'dark'}
+              onClick={onToggleTheme}
+            >
+              {theme === 'dark' ? (
+                <Sun size={18} aria-hidden="true" />
+              ) : (
+                <Moon size={18} aria-hidden="true" />
+              )}
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="ck-shell__main">{children}</main>
+      <main className="ck-shell__main">
+        {children}
+        <footer className="ck-beta-note ck-beta-note--mobile" aria-label="Erken Sürüm Bilgilendirmesi">
+          <span className="ck-beta-note__badge">Erken Sürüm (Beta)</span>
+          <p className="ck-beta-note__text">
+            Bu proje henüz geliştirme aşamasındadır; ilk denemelerden biri olduğu için kalite ve
+            performans eksiklikleri olabilir.
+          </p>
+        </footer>
+      </main>
 
       <nav className="ck-bottomnav" aria-label="Alt gezinme">
         {mobileLeft.map((item) => {
@@ -199,6 +218,7 @@ export function AppShell({
               key={item.id}
               type="button"
               className="ck-bottomnav__item"
+              data-tour={`nav-${item.id}`}
               aria-current={isActive ? 'page' : undefined}
               onClick={() => onSelectNav(item.id)}
             >
@@ -224,6 +244,7 @@ export function AppShell({
               key={item.id}
               type="button"
               className="ck-bottomnav__item"
+              data-tour={`nav-${item.id}`}
               aria-current={isActive ? 'page' : undefined}
               onClick={() => onSelectNav(item.id)}
             >
@@ -277,6 +298,7 @@ export function AppShell({
                     key={item.id}
                     type="button"
                     className="ck-sheet__item"
+                    data-tour={`nav-${item.id}`}
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => handleSelectFromMore(item.id)}
                   >
