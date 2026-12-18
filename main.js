@@ -549,28 +549,36 @@ function sanitizeBackupData(data) {
 
 // --- PARA GİRİŞİ MASKELEME (CURRENCY INPUT FORMATTING) ---
 
+function parseTRAmount(raw) {
+    if (raw === null || raw === undefined) return NaN;
+    let value = String(raw).replace(/[^\d,.]/g, '');
+    if (!/\d/.test(value)) return NaN;
+
+    if (value.includes(',')) {
+        value = value.replace(/\./g, '');
+        const lastComma = value.lastIndexOf(',');
+        value = value.slice(0, lastComma).replace(/,/g, '') + '.' + value.slice(lastComma + 1);
+    } else if (value.includes('.')) {
+        const lastDot = value.lastIndexOf('.');
+        const fraction = value.slice(lastDot + 1);
+        if (fraction.length === 3) {
+            value = value.replace(/\./g, '');
+        } else {
+            value = value.slice(0, lastDot).replace(/\./g, '') + '.' + fraction;
+        }
+    }
+
+    const num = parseFloat(value);
+    return Number.isFinite(num) ? num : NaN;
+}
+
 /**
  * Formats a currency input value as user types
  * Converts "1500" → "1.500,00" Turkish format
  * @param {HTMLInputElement} input - The input element to format
  */
 function formatCurrencyInput(input) {
-    let value = input.value;
-
-    // Sadece rakam ve virgül/nokta bırak
-    value = value.replace(/[^\d,\.]/g, '');
-
-    // Virgülü nokta ile değiştir (hesaplama için)
-    value = value.replace(',', '.');
-
-    // Birden fazla noktayı temizle (sadece son noktayı tut)
-    const parts = value.split('.');
-    if (parts.length > 2) {
-        value = parts.slice(0, -1).join('') + '.' + parts[parts.length - 1];
-    }
-
-    // Sayısal değeri al
-    let numValue = parseFloat(value);
+    const numValue = parseTRAmount(input.value);
     if (isNaN(numValue)) {
         input.value = '';
         return;
@@ -591,9 +599,7 @@ function formatCurrencyInput(input) {
  */
 function parseCurrencyInput(formattedValue) {
     if (!formattedValue) return 0;
-    // Türk formatından sayıya çevir: nokta (binlik) kaldır, virgül (ondalık) noktaya çevir
-    const cleaned = formattedValue.replace(/\./g, '').replace(',', '.');
-    return parseFloat(cleaned) || 0;
+    return parseTRAmount(formattedValue) || 0;
 }
 
 /**
@@ -4209,7 +4215,7 @@ function getAssetUnit(key) {
     if (key === 'gram-altin') return 'Gr';
     return 'Adet';
 }
-init();
+if (typeof module === 'undefined' || !module.exports) init();
 /* --- NEW FEATURES --- */
 
 function togglePrivacyMode() {
@@ -4746,3 +4752,5 @@ window.saveRecurringIncomeFromModal = function () {
     setTimeout(openWalletDetails, 100);
     showToast('Kaydedildi', `${name} düzenli gelir olarak eklendi.`);
 };
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { parseTRAmount, parseCurrencyInput };
