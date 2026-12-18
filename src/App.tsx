@@ -26,6 +26,7 @@ import { OnboardingModal } from './features/onboarding/OnboardingModal';
 import { RecurringPage } from './features/recurring/RecurringPage';
 import { SavingsPage } from './features/savings/SavingsPage';
 import { SettingsPage } from './features/settings/SettingsPage';
+import { ProductTourModal } from './features/tour/ProductTourModal';
 import { TransactionModal } from './features/transactions/TransactionModal';
 import { TransactionsPage } from './features/transactions/TransactionsPage';
 import { AppShell, Button, Card, ToastProvider } from './ui';
@@ -65,12 +66,22 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 function AppContent() {
-  const { settings, loading, error, retry, onboardingDone, updateAppSettings } = useAppData();
+  const {
+    settings,
+    loading,
+    error,
+    retry,
+    onboardingDone,
+    updateAppSettings,
+    dismissTour,
+  } = useAppData();
   const { route, navigate } = useHashRouter();
 
   const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(() => getSystemTheme());
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourInitialStep, setTourInitialStep] = useState(0);
   const [pendingSearchFocus, setPendingSearchFocus] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -116,7 +127,7 @@ function AppContent() {
       if (isEditableTarget(event.target)) {
         return;
       }
-      if (txModalOpen || showOnboarding) {
+      if (txModalOpen || showOnboarding || tourOpen) {
         return;
       }
       if (event.key === 'n' || event.key === 'N') {
@@ -137,7 +148,7 @@ function AppContent() {
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [txModalOpen, showOnboarding, route, navigate]);
+  }, [txModalOpen, showOnboarding, tourOpen, route, navigate]);
 
   const backupBadge = useMemo<BackupBadgeInfo>(() => {
     if (!settings.lastBackupAt) {
@@ -160,6 +171,16 @@ function AppContent() {
     setTxModalOpen(true);
   };
 
+  const openTour = (startStep = 0) => {
+    setTourInitialStep(startStep);
+    setTourOpen(true);
+  };
+
+  const closeTour = () => {
+    setTourOpen(false);
+    void dismissTour();
+  };
+
   const handleToggleTheme = () => {
     const next = resolvedTheme === 'light' ? 'dark' : 'light';
     void updateAppSettings({ theme: next });
@@ -177,6 +198,7 @@ function AppContent() {
             onNavigate={navigate}
             onQuickAdd={openQuickAdd}
             onEditTransaction={openEditTransaction}
+            onStartTour={() => openTour(0)}
           />
         );
       case 'transactions':
@@ -200,9 +222,15 @@ function AppContent() {
       case 'calendar':
         return <CalendarPage />;
       case 'settings':
-        return <SettingsPage onNavigate={navigate} />;
+        return <SettingsPage onNavigate={navigate} onStartTour={openTour} />;
       case 'guide':
-        return <GuidePage onNavigate={navigate} onQuickAdd={openQuickAdd} />;
+        return (
+          <GuidePage
+            onNavigate={navigate}
+            onQuickAdd={openQuickAdd}
+            onStartTour={openTour}
+          />
+        );
     }
   };
 
@@ -238,6 +266,14 @@ function AppContent() {
       )}
 
       <OnboardingModal open={showOnboarding} />
+
+      <ProductTourModal
+        open={tourOpen}
+        initialStep={tourInitialStep}
+        onClose={closeTour}
+        onComplete={closeTour}
+        onNavigate={navigate}
+      />
 
       <TransactionModal
         open={txModalOpen}
