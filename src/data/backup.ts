@@ -205,7 +205,8 @@ export async function importBackup(
 }
 
 function sanitizeCsvCell(raw: string): string {
-  const safe = FORMULA_PREFIX_RE.test(raw.trimStart()) ? `'${raw}` : raw;
+  const safe =
+    FORMULA_PREFIX_RE.test(raw) || FORMULA_PREFIX_RE.test(raw.trimStart()) ? `'${raw}` : raw;
   if (safe.includes(';') || safe.includes('"') || safe.includes('\n') || safe.includes('\r')) {
     return `"${safe.replace(/"/g, '""')}"`;
   }

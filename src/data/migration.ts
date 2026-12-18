@@ -35,6 +35,7 @@ export interface LegacyExpense {
   isoDate?: string;
   date?: string;
   note?: string;
+  description?: string;
   isPayment?: boolean;
   recurringPlanId?: string | number;
   createdAt?: string;
@@ -79,8 +80,9 @@ export interface LegacyRecurringPlan {
   active?: boolean;
   cashbackType?: string;
   cashbackValue?: number | string;
-  campaignEnd?: string;
-  until?: string;
+  campaignEnd?: string | null;
+  campaignEndDate?: string | null;
+  until?: string | null;
   startDate?: string;
   lastProcessedMonth?: string | null;
   lastPostedPeriod?: string | null;
@@ -162,6 +164,16 @@ export const PRE_MIGRATION_BACKUP_KEY = 'preMigrationBackup';
 const INSTALLMENT_RE = /\s*\((\d+)\s*\/\s*(\d+)\)\s*$/;
 const TR_DATE_RE = /^(\d{2})\.(\d{2})\.(\d{4})$/;
 const YEAR_MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const POSITIVE_DECIMAL_STR_RE = /^(?:0|[1-9]\d*)(?:\.\d+)?$/;
+const LEGACY_ASSET_LOG_PREFIXES = [
+  'varlık satışı (tümü):',
+  'varlık satışı:',
+  'varlık alışı:',
+  'varlık alımı:',
+  'düzenleme:',
+  'iptal:',
+];
+const LEGACY_ASSET_LOG_RE = /varlık\s+(satış|alış|alım)/i;
 
 const LEGACY_SYMBOL_MAP: Record<string, string> = {
   'gram-altin': 'XAU_G',
@@ -289,6 +301,56 @@ function normalizeAssetSymbol(raw: string | undefined): string | null {
   }
   const sanitized = trimmed.toUpperCase().replace(/[^A-Z0-9_-]/g, '_');
   return sanitized.length > 0 ? sanitized.slice(0, 24) : null;
+}
+
+function isLegacyAssetBalanceLogTitle(title: string | undefined): boolean {
+  if (typeof title !== 'string') {
+    return false;
+  }
+  const norm = normalizeKey(title);
+  if (norm.length === 0) {
+    return false;
+  }
+  if (LEGACY_ASSET_LOG_PREFIXES.some((prefix) => norm.startsWith(prefix))) {
+    return true;
+  }
+  return LEGACY_ASSET_LOG_RE.test(norm);
+}
+
+function formatAssetQuantity(
+  raw: string | number | undefined,
+): { numeric: number; decimal: string } | null {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (trimmed.length === 0) {
+      return null;
+    }
+    const numeric = Number(trimmed);
+    if (!Number.isFinite(numeric) || numeric <= 0) {
+      return null;
+    }
+    if (POSITIVE_DECIMAL_STR_RE.test(trimmed)) {
+      return { numeric, decimal: trimmed };
+    }
+    const formatted = numeric.toFixed(8).replace(/\.?0+$/, '');
+    const decimal =
+      formatted === '0' || formatted.length === 0
+        ? numeric.toFixed(12).replace(/\.?0+$/, '')
+        : formatted;
+    return decimal === '0' || decimal.length === 0 ? null : { numeric, decimal };
+  }
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw <= 0) {
+      return null;
+    }
+    const formatted = raw.toFixed(8).replace(/\.?0+$/, '');
+    const decimal =
+      formatted === '0' || formatted.length === 0
+        ? raw.toFixed(12).replace(/\.?0+$/, '')
+        : formatted;
+    return decimal === '0' || decimal.length === 0 ? null : { numeric: raw, decimal };
+  }
+  return null;
 }
 
 export function readLegacyLocalStorage(storage: Pick<Storage, 'getItem'>): LegacyBackupData {
@@ -568,9 +630,10 @@ export function migrateLegacyToV3(
 
     const createdAt = parseLegacyTimestamp(exp.createdAt, exportedAt);
     const rawMerchant = typeof exp.merchant === 'string' ? exp.merchant.trim() : '';
+    const rawNote = exp.note ?? exp.description;
     const note =
-      typeof exp.note === 'string' && exp.note.trim().length > 0
-        ? exp.note.trim().slice(0, 500)
+      typeof rawNote === 'string' && rawNote.trim().length > 0
+        ? rawNote.trim().slice(0, 500)
         : undefined;
 
     if (exp.isPayment === true) {
@@ -668,7 +731,8 @@ export function migrateLegacyToV3(
     if (
       (log.expenseId !== undefined && log.expenseId !== null) ||
       (log.assetId !== undefined && log.assetId !== null) ||
-      (log.recurringPlanId !== undefined && log.recurringPlanId !== null)
+      (log.recurringPlanId !== undefined && log.recurringPlanId !== null) ||
+      isLegacyAssetBalanceLogTitle(log.title)
     ) {
       continue;
     }
@@ -741,7 +805,9 @@ export function migrateLegacyToV3(
             ? (convertAmount(rawCb, unitUsed) ?? 0)
             : Math.min(100, rawCb);
         if (value > 0) {
-          const until = parseLegacyDate(plan.until ?? plan.campaignEnd) ?? undefined;
+          const until =
+            parseLegacyDate(plan.until ?? plan.campaignEndDate ?? plan.campaignEnd ?? undefined) ??
+            undefined;
           cashback = {
             type: plan.cashbackType,
             value,
@@ -824,10 +890,10 @@ export function migrateLegacyToV3(
     }
 
     const symbol = normalizeAssetSymbol(asset.symbol ?? asset.type);
-    const rawQty = Number(asset.quantity ?? asset.amount);
+    const parsedQty = formatAssetQuantity(asset.quantity ?? asset.amount);
     const unitPrice = convertAmount(asset.unitPrice ?? asset.price, unitUsed);
 
-    if (!symbol || !Number.isFinite(rawQty) || rawQty <= 0 || unitPrice === null || unitPrice < 0) {
+    if (!symbol || !parsedQty || unitPrice === null || unitPrice < 0) {
       skippedCount += 1;
       warnings.push(`Skipped invalid asset trade at index ${i}`);
       continue;
@@ -836,7 +902,7 @@ export function migrateLegacyToV3(
     const side: AssetSide =
       (asset.side ?? asset.tradeType) === 'sell' ? 'sell' : 'buy';
     const date = parseLegacyDate(asset.isoDate, asset.date) ?? today;
-    const quantity = String(rawQty);
+    const quantity = parsedQty.decimal;
     const tradeId = createId();
     const cashTxId = createId();
 
@@ -850,7 +916,7 @@ export function migrateLegacyToV3(
       cashTxId,
     };
 
-    const cashAmount = Math.round(rawQty * unitPrice);
+    const cashAmount = Math.round(parsedQty.numeric * unitPrice);
     const cashTx: Transaction = {
       id: cashTxId,
       type: side === 'buy' ? 'expense' : 'income',
@@ -959,6 +1025,9 @@ export async function importLegacyIntoDb(
   options: MigrationOptions = {},
 ): Promise<MigrationResult> {
   const result = migrateLegacyToV3(legacy, options);
+  if (result.needsUnitConfirmation && !options.unitOverride) {
+    throw new Error('Legacy backup requires unit confirmation (kurus or tl)');
+  }
 
   await db.transaction(
     'rw',

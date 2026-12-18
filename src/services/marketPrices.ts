@@ -15,6 +15,7 @@ export interface FetchMarketPricesOptions {
   fetchImpl?: typeof fetch;
   ttlMs?: number;
   nowMs?: number;
+  timeoutMs?: number;
   forceRefresh?: boolean;
   db?: CebimdekiKasaDB;
 }
@@ -35,6 +36,7 @@ interface FrankfurterPayload {
 }
 
 export const DEFAULT_MARKET_CACHE_TTL_MS = 15 * 60 * 1000;
+export const DEFAULT_FETCH_TIMEOUT_MS = 8000;
 export const MARKET_CACHE_META_KEY = 'marketCache';
 
 const GRAMS_PER_TROY_OUNCE = 31.1034768;
@@ -109,12 +111,22 @@ export function clearMarketPriceCache(): void {
   memoryCache = null;
 }
 
-async function fetchJson<T>(url: string, fetchImpl: typeof fetch): Promise<T> {
-  const response = await fetchImpl(url);
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status} from ${url}`);
+async function fetchJson<T>(
+  url: string,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetchImpl(url, { signal: controller.signal });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status} from ${url}`);
+    }
+    return (await response.json()) as T;
+  } finally {
+    clearTimeout(timer);
   }
-  return (await response.json()) as T;
 }
 
 export async function fetchMarketPrices(
@@ -122,6 +134,7 @@ export async function fetchMarketPrices(
 ): Promise<MarketPricesResult> {
   const ttlMs = options.ttlMs ?? DEFAULT_MARKET_CACHE_TTL_MS;
   const nowMs = options.nowMs ?? Date.now();
+  const timeoutMs = options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
   const forceRefresh = options.forceRefresh ?? false;
 
   if (!forceRefresh) {
@@ -150,8 +163,8 @@ export async function fetchMarketPrices(
   const errors: string[] = [];
 
   const [cgResult, ffResult] = await Promise.allSettled([
-    fetchJson<CoinGeckoPayload>(COINGECKO_URL, fetchImpl),
-    fetchJson<FrankfurterPayload>(FRANKFURTER_URL, fetchImpl),
+    fetchJson<CoinGeckoPayload>(COINGECKO_URL, fetchImpl, timeoutMs),
+    fetchJson<FrankfurterPayload>(FRANKFURTER_URL, fetchImpl, timeoutMs),
   ]);
 
   if (cgResult.status === 'fulfilled') {
