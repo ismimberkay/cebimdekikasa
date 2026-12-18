@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -71,7 +71,7 @@ export function ProductTourModal({
 }: ProductTourModalProps) {
   const [stepIndex, setStepIndex] = useState(() => clampStepIndex(initialStep));
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open) {
       setStepIndex(clampStepIndex(initialStep));
     }
@@ -93,9 +93,11 @@ export function ProductTourModal({
   const footer = (
     <div className="ck-tour-footer">
       <div className="ck-tour-footer__left">
-        <Button variant="ghost" size="sm" onClick={onComplete}>
-          Atla
-        </Button>
+        {!isFinalStep && (
+          <Button variant="ghost" size="sm" onClick={onComplete}>
+            Atla
+          </Button>
+        )}
       </div>
 
       <div className="ck-tour-footer__right">

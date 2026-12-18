@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { RouteId } from '../../app/router';
 import { Badge, Button, Card, EmptyState, Input } from '../../ui';
+import { TOUR_PHASE_2_START_INDEX } from '../tour/tourSteps';
 
 export interface GuidePageProps {
   onNavigate: (route: RouteId) => void;
@@ -171,7 +172,11 @@ export function GuidePage({ onNavigate, onQuickAdd, onStartTour }: GuidePageProp
               <Compass size={15} aria-hidden="true" />
               <span>Uygulama Turunu Başlat</span>
             </Button>
-            <Button variant="secondary" size="sm" onClick={() => onStartTour(4)}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => onStartTour(TOUR_PHASE_2_START_INDEX)}
+            >
               <Sparkles size={15} aria-hidden="true" />
               <span>Detaylı Tura Atla</span>
             </Button>
