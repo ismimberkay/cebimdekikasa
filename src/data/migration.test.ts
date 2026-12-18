@@ -420,4 +420,21 @@ describe('importLegacyIntoDb', () => {
     expect(txs[0]?.payee).toBe('Untouched Existing Tx');
     expect(await db.meta.get(PRE_MIGRATION_BACKUP_KEY)).toBeUndefined();
   });
+
+  it('normalizes legacy card expiry and last4 and drops invalid values safely', () => {
+    const result = migrateLegacyToV3({
+      dataVersion: 2,
+      cards: [
+        { name: 'Normalize Kart', limit: 100000, cutoffDay: 10, last4: 'ab4321', expiry: '0829' },
+        { name: 'Invalid Kart', limit: 100000, cutoffDay: 15, last4: '12', expiry: '13/99' },
+      ],
+    });
+
+    const normalized = result.payload.accounts.find((a) => a.name === 'Normalize Kart');
+    const invalid = result.payload.accounts.find((a) => a.name === 'Invalid Kart');
+    expect(normalized?.credit?.last4).toBe('4321');
+    expect(normalized?.credit?.expiry).toBe('08/29');
+    expect(invalid?.credit?.last4).toBeUndefined();
+    expect(invalid?.credit?.expiry).toBeUndefined();
+  });
 });
