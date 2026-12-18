@@ -719,7 +719,8 @@ input[type="date"] {
     color: var(--text-main);
 }
 
-.btn-confirm {
+.btn-confirm,
+.btn-choice {
     background: var(--primary);
     color: white;
 }

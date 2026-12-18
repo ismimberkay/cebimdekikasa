@@ -2607,8 +2607,8 @@ window.restoreBackup = function (eventOrInput) {
                             : '';
                         showModal('Tutar Birimi', document.createRange().createContextualFragment(`<div>Bu yedek dosyasında sürüm bilgisi yok. Yedekteki tutarlar TL mi, kuruş mu?${sampleText}</div>`), [
                             { text: 'Vazgeç', class: 'btn-cancel' },
-                            { text: 'TL', class: 'btn-confirm', onClick: () => { commitRestore(1); return false; } },
-                            { text: 'Kuruş', class: 'btn-confirm', onClick: () => { commitRestore(2); return false; } }
+                            { text: 'TL', class: 'btn-choice', onClick: () => { commitRestore(1); return false; } },
+                            { text: 'Kuruş', class: 'btn-choice', onClick: () => { commitRestore(2); return false; } }
                         ]);
                     }
                 }
