@@ -4309,6 +4309,8 @@ function checkRecurringTransactions() {
             const created = new Date(plan.createdAt);
             startYear = created.getFullYear();
             startMonth = created.getMonth();
+            const createdMonthDays = new Date(startYear, startMonth + 1, 0).getDate();
+            if (Math.min(Number(plan.day) || 1, createdMonthDays) >= created.getDate()) startMonth -= 1;
         } else {
             // Fallback: start from current month (no backfill)
             startYear = currentYear;
