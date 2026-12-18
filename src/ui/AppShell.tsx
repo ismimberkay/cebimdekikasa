@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Eye, EyeOff, Moon, Plus, Sun, Wallet } from 'lucide-react';
+import { Eye, EyeOff, Moon, MoreHorizontal, Plus, Sun, Wallet, X } from 'lucide-react';
 import { Badge } from './Badge';
 import type { BadgeTone } from './Badge';
 import { Button } from './Button';
@@ -41,12 +42,45 @@ export function AppShell({
   backupBadge,
   children,
 }: AppShellProps) {
-  const mobileItems = navItems.filter((item) => item.mobileVisible !== false).slice(0, 4);
-  const mobileLeft = mobileItems.slice(0, 2);
-  const mobileRight = mobileItems.slice(2, 4);
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  const visibleCandidates = navItems.filter((item) => item.mobileVisible !== false);
+  const hiddenCandidates = navItems.filter((item) => item.mobileVisible === false);
+  const hasOverflow = hiddenCandidates.length > 0 || visibleCandidates.length > 4;
+
+  const mobilePrimary = hasOverflow
+    ? visibleCandidates.slice(0, 3)
+    : visibleCandidates.slice(0, 4);
+  const overflowItems = hasOverflow
+    ? [...visibleCandidates.slice(3), ...hiddenCandidates]
+    : [];
+
+  const mobileLeft = mobilePrimary.slice(0, 2);
+  const mobileRight = mobilePrimary.slice(2);
+  const isOverflowActive = overflowItems.some((item) => item.id === activeNavId);
+
+  useEffect(() => {
+    if (!moreOpen) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [moreOpen]);
 
   const themeLabel = theme === 'dark' ? 'Açık temaya geç' : 'Koyu temaya geç';
   const privacyLabel = privacy ? 'Gizlilik modunu kapat' : 'Gizlilik modunu aç';
+
+  const handleSelectFromMore = (id: string) => {
+    setMoreOpen(false);
+    onSelectNav(id);
+  };
 
   return (
     <div className="ck-shell">
@@ -195,7 +229,65 @@ export function AppShell({
             </button>
           );
         })}
+
+        {hasOverflow && (
+          <button
+            type="button"
+            className="ck-bottomnav__item"
+            aria-label="Daha Fazla"
+            aria-expanded={moreOpen}
+            aria-current={isOverflowActive ? 'page' : undefined}
+            onClick={() => setMoreOpen((prev) => !prev)}
+          >
+            <MoreHorizontal size={18} aria-hidden="true" />
+            <span className="ck-bottomnav__label">Daha Fazla</span>
+          </button>
+        )}
       </nav>
+
+      {moreOpen && hasOverflow && (
+        <div
+          className="ck-sheet-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setMoreOpen(false);
+            }
+          }}
+        >
+          <div className="ck-sheet" role="dialog" aria-modal="true" aria-label="Diğer sayfalar">
+            <div className="ck-sheet__header">
+              <span className="ck-sheet__title">Diğer Sayfalar</span>
+              <button
+                type="button"
+                className="ck-icon-btn"
+                aria-label="Menüyü kapat"
+                onClick={() => setMoreOpen(false)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="ck-sheet__grid">
+              {overflowItems.map((item) => {
+                const isActive = item.id === activeNavId;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="ck-sheet__item"
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => handleSelectFromMore(item.id)}
+                  >
+                    <span className="ck-sheet__icon" aria-hidden="true">
+                      {item.icon}
+                    </span>
+                    <span className="ck-sheet__label">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

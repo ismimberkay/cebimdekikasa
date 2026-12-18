@@ -1,0 +1,263 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import type { ReactNode } from 'react';
+import { formatISODate } from '../core/dates';
+import type {
+  Account,
+  AssetTrade,
+  Budget,
+  Category,
+  ISODate,
+  RecurringRule,
+  Settings,
+  Transaction,
+} from '../core/types';
+import {
+  DEFAULT_SETTINGS,
+  db,
+  requestPersistentStorage,
+  seedDefaultData,
+} from '../data/db';
+import {
+  getSettings,
+  listAccounts,
+  listBudgets,
+  listCategories,
+  listRecurringRules,
+  listTrades,
+  listTransactions,
+  processDueRules,
+  purgeExpiredTrash,
+  updateSettings as updateSettingsRepo,
+} from '../data/repositories';
+import type { UpdateSettingsPatch } from '../data/repositories';
+import { fetchMarketPrices } from '../services/marketPrices';
+import type { MarketPricesRecord } from '../services/marketPrices';
+
+export const ONBOARDING_META_KEY = 'onboardingDone';
+
+export function getTodayISO(): ISODate {
+  const now = new Date();
+  return formatISODate(now.getFullYear(), now.getMonth() + 1, now.getDate());
+}
+
+export interface AppDataContextValue {
+  accounts: Account[];
+  activeAccounts: Account[];
+  categories: Category[];
+  transactions: Transaction[];
+  deletedTransactions: Transaction[];
+  recurringRules: RecurringRule[];
+  assetTrades: AssetTrade[];
+  budgets: Budget[];
+  settings: Settings;
+  marketPrices: MarketPricesRecord;
+  marketPricesFetchedAt: number | null;
+  marketPricesLoading: boolean;
+  onboardingDone: boolean;
+  loading: boolean;
+  refresh: () => Promise<void>;
+  refreshMarketPrices: (forceRefresh?: boolean) => Promise<void>;
+  updateAppSettings: (patch: UpdateSettingsPatch) => Promise<void>;
+  markOnboardingDone: () => Promise<void>;
+}
+
+const EMPTY_MARKET_PRICES: MarketPricesRecord = {
+  USD: null,
+  EUR: null,
+  XAU_G: null,
+  BTC: null,
+};
+
+const AppDataContext = createContext<AppDataContextValue | null>(null);
+
+export function AppDataProvider({ children }: { children: ReactNode }) {
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [deletedTransactions, setDeletedTransactions] = useState<Transaction[]>([]);
+  const [recurringRules, setRecurringRules] = useState<RecurringRule[]>([]);
+  const [assetTrades, setAssetTrades] = useState<AssetTrade[]>([]);
+  const [budgets, setBudgets] = useState<Budget[]>([]);
+  const [settings, setSettings] = useState<Settings>({ ...DEFAULT_SETTINGS });
+  const [marketPrices, setMarketPrices] = useState<MarketPricesRecord>({ ...EMPTY_MARKET_PRICES });
+  const [marketPricesFetchedAt, setMarketPricesFetchedAt] = useState<number | null>(null);
+  const [marketPricesLoading, setMarketPricesLoading] = useState(false);
+  const [onboardingDone, setOnboardingDone] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const mountedRef = useRef(true);
+
+  const loadAll = useCallback(async () => {
+    const [
+      allAccounts,
+      allCategories,
+      activeTxs,
+      trashedTxs,
+      allRules,
+      allTrades,
+      allBudgets,
+      loadedSettings,
+      onboardingMeta,
+    ] = await Promise.all([
+      listAccounts(db, { includeArchived: true }),
+      listCategories(db),
+      listTransactions(db, { includeDeleted: false }),
+      listTransactions(db, { onlyDeleted: true }),
+      listRecurringRules(db),
+      listTrades(db),
+      listBudgets(db),
+      getSettings(db),
+      db.meta.get(ONBOARDING_META_KEY),
+    ]);
+
+    if (!mountedRef.current) {
+      return;
+    }
+
+    setAccounts(allAccounts);
+    setCategories(allCategories);
+    setTransactions(activeTxs);
+    setDeletedTransactions(trashedTxs);
+    setRecurringRules(allRules);
+    setAssetTrades(allTrades);
+    setBudgets(allBudgets);
+    setSettings(loadedSettings);
+    setOnboardingDone(Boolean(onboardingMeta?.value));
+  }, []);
+
+  const refreshMarketPrices = useCallback(async (forceRefresh = false) => {
+    setMarketPricesLoading(true);
+    try {
+      const result = await fetchMarketPrices({ db, forceRefresh });
+      if (!mountedRef.current) {
+        return;
+      }
+      setMarketPrices(result.prices);
+      setMarketPricesFetchedAt(result.fetchedAt);
+    } finally {
+      if (mountedRef.current) {
+        setMarketPricesLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    let active = true;
+
+    const bootstrap = async () => {
+      try {
+        await seedDefaultData(db);
+        const today = getTodayISO();
+        await Promise.all([
+          processDueRules(db, today),
+          purgeExpiredTrash(db, 30),
+          requestPersistentStorage(),
+        ]);
+        await loadAll();
+      } finally {
+        if (active && mountedRef.current) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void bootstrap();
+
+    return () => {
+      active = false;
+      mountedRef.current = false;
+    };
+  }, [loadAll]);
+
+  const updateAppSettings = useCallback(async (patch: UpdateSettingsPatch) => {
+    setSettings((prev) => {
+      const merged: Settings = { ...prev, ...patch, schemaVersion: 3 };
+      if ('lastBackupAt' in patch && patch.lastBackupAt === undefined) {
+        delete merged.lastBackupAt;
+      }
+      return merged;
+    });
+    const updated = await updateSettingsRepo(db, patch);
+    if (mountedRef.current) {
+      setSettings(updated);
+    }
+  }, []);
+
+  const markOnboardingDone = useCallback(async () => {
+    const nowIso = new Date().toISOString();
+    await db.meta.put({
+      key: ONBOARDING_META_KEY,
+      value: true,
+      updatedAt: nowIso,
+    });
+    if (mountedRef.current) {
+      setOnboardingDone(true);
+    }
+  }, []);
+
+  const activeAccounts = useMemo(
+    () => accounts.filter((acc) => acc.archived !== true),
+    [accounts],
+  );
+
+  const value = useMemo<AppDataContextValue>(
+    () => ({
+      accounts,
+      activeAccounts,
+      categories,
+      transactions,
+      deletedTransactions,
+      recurringRules,
+      assetTrades,
+      budgets,
+      settings,
+      marketPrices,
+      marketPricesFetchedAt,
+      marketPricesLoading,
+      onboardingDone,
+      loading,
+      refresh: loadAll,
+      refreshMarketPrices,
+      updateAppSettings,
+      markOnboardingDone,
+    }),
+    [
+      accounts,
+      activeAccounts,
+      categories,
+      transactions,
+      deletedTransactions,
+      recurringRules,
+      assetTrades,
+      budgets,
+      settings,
+      marketPrices,
+      marketPricesFetchedAt,
+      marketPricesLoading,
+      onboardingDone,
+      loading,
+      loadAll,
+      refreshMarketPrices,
+      updateAppSettings,
+      markOnboardingDone,
+    ],
+  );
+
+  return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
+}
+
+export function useAppData(): AppDataContextValue {
+  const ctx = useContext(AppDataContext);
+  if (!ctx) {
+    throw new Error('useAppData must be used within an AppDataProvider');
+  }
+  return ctx;
+}

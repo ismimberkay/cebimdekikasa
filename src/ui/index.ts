@@ -39,3 +39,9 @@ export type { TabItem, TabsProps } from './Tabs';
 
 export { ToastProvider, useToast } from './Toast';
 export type { ToastAction, ToastOptions, ToastTone } from './Toast';
+
+export { BarChart } from './charts/BarChart';
+export type { BarChartDatum, BarChartProps } from './charts/BarChart';
+
+export { DonutChart } from './charts/DonutChart';
+export type { DonutChartProps, DonutSlice } from './charts/DonutChart';
