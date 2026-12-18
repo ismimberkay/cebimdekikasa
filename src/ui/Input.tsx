@@ -1,10 +1,11 @@
 import { useId } from 'react';
-import type { InputHTMLAttributes } from 'react';
+import type { InputHTMLAttributes, Ref } from 'react';
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
   error?: string;
   hint?: string;
+  ref?: Ref<HTMLInputElement>;
 }
 
 export function Input({
@@ -13,6 +14,7 @@ export function Input({
   hint,
   id,
   className,
+  ref,
   'aria-describedby': describedByProp,
   ...rest
 }: InputProps) {
@@ -29,6 +31,7 @@ export function Input({
         {label}
       </label>
       <input
+        ref={ref}
         id={inputId}
         className={['ck-field__control', className ?? ''].filter(Boolean).join(' ')}
         aria-invalid={error ? true : undefined}
