@@ -2005,6 +2005,7 @@ function renderChart() {
     const methodVal = document.getElementById('filter-method') ? document.getElementById('filter-method').value : 'all';
 
     const filteredData = state.expenses.filter(item => {
+        if (item.isPayment) return false;
         if (methodVal !== 'all' && item.method !== methodVal) return false;
         return checkDateFilter(item.isoDate, rangeVal);
     });
@@ -2137,6 +2138,7 @@ function renderAnalysisList() {
     const sortVal = document.getElementById('sort-analysis') ? document.getElementById('sort-analysis').value : 'date-desc';
 
     let filtered = state.expenses.filter(item => {
+        if (item.isPayment) return false;
         if (methodVal !== 'all' && item.method !== methodVal) return false;
         return checkDateFilter(item.isoDate, rangeVal);
     });
