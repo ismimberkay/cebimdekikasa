@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { Input } from './Input';
 import { Modal } from './Modal';
 
 function ModalHarness() {
@@ -102,5 +103,32 @@ describe('Modal', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
+  });
+
+  it('keeps focus on controlled Input while typing when onClose is inline', async () => {
+    const user = userEvent.setup();
+
+    function InlineCloseModal() {
+      const [open, setOpen] = useState(true);
+      const [text, setText] = useState('');
+      return (
+        <Modal open={open} onClose={() => setOpen(false)} title="Hızlı İşlem">
+          <Input
+            label="Açıklama"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </Modal>
+      );
+    }
+
+    render(<InlineCloseModal />);
+
+    const input = screen.getByLabelText('Açıklama');
+    await user.click(input);
+    await user.type(input, 'Market');
+
+    expect(input).toHaveValue('Market');
+    expect(input).toHaveFocus();
   });
 });

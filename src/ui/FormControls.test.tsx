@@ -37,6 +37,22 @@ describe('Input', () => {
     expect(input).not.toHaveAttribute('aria-invalid');
     expect(input).toHaveAttribute('aria-describedby', hintEl.id);
   });
+
+  it('references only error id in aria-describedby when both hint and error are provided', () => {
+    render(
+      <Input
+        label="Açıklama"
+        hint="Kısa bir not ekleyin"
+        error="Açıklama zorunludur"
+      />,
+    );
+
+    const input = screen.getByLabelText('Açıklama');
+    const errorEl = screen.getByRole('alert');
+
+    expect(screen.queryByText('Kısa bir not ekleyin')).not.toBeInTheDocument();
+    expect(input).toHaveAttribute('aria-describedby', errorEl.id);
+  });
 });
 
 describe('Select', () => {
