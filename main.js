@@ -2623,15 +2623,6 @@ window.restoreBackup = function (eventOrInput) {
     reader.readAsText(file);
 }
 
-// Dinamik içerik için Event Delegation (Akıllı Dinleyici)
-// Bu kod, settings sayfası sonradan yüklense bile dosya seçimini yakalar.
-document.addEventListener('change', function (e) {
-    if (e.target && e.target.id === 'restore-file-input') {
-        console.log("[Restore] Yedek dosyası seçildi, işlem başlatılıyor...");
-        restoreBackup(e.target);
-    }
-});
-
 window.confirmReset = function () {
     showModal('DİKKAT!', 'Tüm veriler (Harcamalar, Kartlar, Ayarlar) kalıcı olarak silinecek ve uygulama fabrika ayarlarına dönecek.\n\nBu işlem geri alınamaz!', [
         { text: 'Vazgeç', class: 'btn-cancel', onClick: () => toggleSettingsView(true) },
